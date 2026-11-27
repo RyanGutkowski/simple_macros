@@ -1,0 +1,22 @@
+{
+  "name": "macros",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Macro tracking: an offline-first PWA with a sync server on laptop-server",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "server": "node src/server/main.ts serve --data data",
+    "cli": "node src/server/main.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1",
+    "hono": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "^5"
+  }
+}
