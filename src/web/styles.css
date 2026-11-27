@@ -215,6 +215,9 @@ button.danger-text { color: var(--red); }
 .ingredient .amount label { left: 10px; }
 .ingredient .icon { color: #8a8a8a; font-size: 18px; }
 .ai-prompt { font-size: 18px; }
+.model-pick { display: flex; flex-direction: column; gap: 8px; }
+.model-pick .chips { flex-wrap: nowrap; }
+.model-pick .chip { flex: 1; padding: 10px 0; font-size: 15px; white-space: nowrap; }
 
 /* BARCODE / MANUAL / AI tabs */
 .tabs { display: flex; background: #2e2e2e; flex-shrink: 0; }

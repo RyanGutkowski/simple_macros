@@ -155,10 +155,10 @@ function Summary(props: { totals: Macros; goals: Goals }) {
   return (
     <>
       <div className="card hero">
-        <h3 className="label">Calories</h3>
-        <div className="hero-num">{Math.round(t.calories)}</div>
+        <h3 className="label">{left >= 0 ? 'Calories remaining' : 'Calories over'}</h3>
+        <div className="hero-num">{Math.abs(left)}</div>
         <div className="hero-sub">
-          <span style={{ color }}>{left >= 0 ? `${left} remaining` : `${-left} over`}</span>
+          <span style={{ color }}>{Math.round(t.calories)} eaten</span>
           <span className="muted">/ {Math.round(g.calories)} kcal goal</span>
         </div>
         <Bar ratio={ratio} color={color} />
