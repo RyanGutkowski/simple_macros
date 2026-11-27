@@ -29,7 +29,7 @@ const CHECKS: Record<TableName, Check[]> = {
     num('calories'), num('protein'), num('carbs'), num('fat'), num('fiber'),
     oneOf('source', ['manual', 'barcode', 'ai', 'import', 'recipe']),
   ],
-  diary: [date('date'), str('foodId', 100), num('amount'), str('unit', 50)],
+  diary: [date('date'), str('foodId', 100), num('amount'), str('unit', 50), num('addedAt')],
   recurring: [str('foodId', 100), num('amount'), str('unit', 50), date('startDate'), dateOrNull('endDate'), bool('active')],
   overrides: [str('recurringId', 100), date('date'), oneOf('kind', ['skip', 'edit']), numOrNull('amount')],
   recipeIngredients: [str('recipeId', 100), str('foodId', 100), num('amount'), str('unit', 50)],

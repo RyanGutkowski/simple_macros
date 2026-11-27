@@ -87,3 +87,32 @@ test('large pulls come in pages', async () => {
   assert.equal(p3.rows.length, 2);
   assert.equal(p3.more, false);
 });
+
+test('pairing: a code works once, then gives a working token', async () => {
+  const { store, app } = setup();
+  const code = store.pairingCode();
+  const pairReq = (c: string) => app.request('/api/pair', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: c, name: 'pixel' }),
+  });
+  assert.equal((await pairReq('WRONG123')).status, 403);
+  const ok = await pairReq(code.toLowerCase());
+  assert.equal(ok.status, 200);
+  const { token } = (await ok.json()) as { token: string };
+  assert.equal(store.checkToken(token), 'pixel');
+  assert.equal((await pairReq(code)).status, 403, 'a code works only once');
+});
+
+test('barcode lookup goes through the server and needs a token', async () => {
+  const store = new Store(':memory:');
+  const token = store.addClient('t');
+  const app = createApp(store, {
+    lookupBarcode: async (code) => (code === '0123456789012'
+      ? { name: 'Bar', brand: null, barcode: code, baseAmount: 40, unit: 'g', calories: 200, protein: 10, carbs: 20, fat: 8, fiber: 3, source: 'barcode' }
+      : null),
+  });
+  const get = (code: string, auth = true) => app.request(`/api/barcode/${code}`, { headers: auth ? { authorization: `Bearer ${token}` } : {} });
+  assert.equal((await get('0123456789012', false)).status, 401);
+  assert.equal(((await (await get('0123456789012')).json()) as { food: { name: string } }).food.name, 'Bar');
+  assert.equal((await get('9999999999999')).status, 404);
+  assert.equal((await get('abc')).status, 400);
+});

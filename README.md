@@ -7,10 +7,21 @@ Android app in `AndroidStudioProjects\SimpleMacroTracking`, whose data comes ove
 ## Layout
 
 - `src/core/`: shared by the server and the PWA. The data model (`types.ts`), macro math and the
-  recurring-entry rules (`macros.ts`), and record validation (`validate.ts`).
-- `src/server/`: the server. `store.ts` (SQLite, sync), `app.ts` (HTTP API), `import.ts` (the Android
-  export), `main.ts` (command line).
+  recurring-entry rules (`macros.ts`), what each action changes (`ops.ts`: adding food, recipes,
+  recurring skips and edits, deleting a food), and record validation (`validate.ts`).
+- `src/server/`: the server. `store.ts` (SQLite, sync, pairing), `app.ts` (HTTP API), `barcode.ts`
+  (Open Food Facts), `import.ts` (the Android export), `main.ts` (command line).
+- `src/web/`: the PWA (React). `store.ts` is the device's own copy of the data in IndexedDB plus the
+  outbox of changes not yet sent; `sync.ts` sends and fetches in the background; `ui/` are the
+  screens. `public/sw.js` keeps the app itself available offline.
 - `test/`: `npm test`.
+
+## Offline
+
+The app reads and writes only its local copy, so everything works without a connection except
+looking up a barcode that isn't in your foods yet (and, later, AI entry). Changes wait in the outbox
+and go out when the server is reachable; the badge at the top shows what's waiting. Each device
+pairs once with a one-time code (`pairing-code` on the server).
 
 TypeScript runs directly on Node 24 (type stripping), so there is no build step for the server.
 Write only erasable TypeScript: no `enum`, no `namespace`, no constructor parameter properties.
@@ -28,7 +39,10 @@ Write only erasable TypeScript: no `enum`, no `namespace`, no constructor parame
 ## Commands
 
 ```
-npm run server                                 # serve on :8770 with ./data
+npm run build                                  # type-check and build the PWA into dist/
+npm run server                                 # serve the API and dist/ on :8770 with ./data
+npm run dev                                    # PWA with live reload on :5173, /api -> :8770
+npm run cli -- pairing-code                    # one-time code to pair a device (15 minutes)
 npm run cli -- add-client "pixel"              # token for a new device (shown once)
 npm run cli -- clients
 npm run cli -- import macro-backup.json        # import the Android export (safe to repeat)

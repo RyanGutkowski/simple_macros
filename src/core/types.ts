@@ -41,6 +41,9 @@ export interface DiaryEntry {
   foodId: string;
   amount: number;
   unit: string;
+  /** When it was added (ms), to keep the day's entries in order. Imported entries use their old
+   *  id, which keeps the old app's order and sorts before anything added since. */
+  addedAt: number;
 }
 
 /** A food that shows up on every day from startDate to endDate (inclusive; null = no end). */

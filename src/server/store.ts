@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS clients (
   created_at INTEGER NOT NULL,
   last_seen  INTEGER
 );
+CREATE TABLE IF NOT EXISTS pairing_codes (
+  code       TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL
+);
 `;
 
 interface RecordRow {
@@ -163,6 +167,30 @@ export class Store {
     if (!row) return null;
     this.db.prepare('UPDATE clients SET last_seen = ? WHERE token_hash = ?').run(Date.now(), hash);
     return row.name;
+  }
+
+  /** A one-time code a new device can trade for a token, good for `minutes`. */
+  pairingCode(minutes = 15): string {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = randomBytes(8);
+    const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+    this.db.prepare('DELETE FROM pairing_codes WHERE expires_at < ?').run(Date.now());
+    this.db.prepare('INSERT INTO pairing_codes (code, expires_at) VALUES (?, ?)').run(code, Date.now() + minutes * 60_000);
+    return code;
+  }
+
+  /** Uses up a pairing code: a token for the new device, or null if the code is wrong or old. */
+  redeemPairingCode(code: string, name: string): string | null {
+    const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return this.tx(() => {
+      const row = this.db.prepare('SELECT expires_at FROM pairing_codes WHERE code = ?').get(normalized) as
+        | { expires_at: number }
+        | undefined;
+      if (!row) return null;
+      this.db.prepare('DELETE FROM pairing_codes WHERE code = ?').run(normalized);
+      if (row.expires_at < Date.now()) return null;
+      return this.addClient(name);
+    });
   }
 
   listClients(): { name: string; createdAt: number; lastSeen: number | null }[] {

@@ -2,6 +2,7 @@
 //
 //   serve       [--data DIR] [--port 8770] [--web DIR]   run the server
 //   add-client  NAME [--data DIR]                          make a token for a new device (shown once)
+//   pairing-code [--data DIR]                              one-time code to pair a device (15 min)
 //   clients     [--data DIR]                               list paired devices
 //   import      FILE [--data DIR] [--dry-run]              import the Android app's JSON export
 //   backup      PATH [--data DIR]                          consistent copy of the database
@@ -63,6 +64,11 @@ switch (command) {
     console.log(token);
     break;
   }
+  case 'pairing-code': {
+    console.log(openStore().pairingCode());
+    console.log('Enter it on the device within 15 minutes. It works once.');
+    break;
+  }
   case 'clients': {
     for (const c of openStore().listClients()) {
       console.log(`${c.name}\tpaired ${new Date(c.createdAt).toISOString()}\tlast seen ${c.lastSeen ? new Date(c.lastSeen).toISOString() : 'never'}`);
@@ -105,5 +111,5 @@ switch (command) {
     break;
   }
   default:
-    fail('commands: serve, add-client NAME, clients, import FILE [--dry-run], backup PATH');
+    fail('commands: serve, pairing-code, add-client NAME, clients, import FILE [--dry-run], backup PATH');
 }

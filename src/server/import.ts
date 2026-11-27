@@ -82,6 +82,7 @@ export function convertLegacy(exp: LegacyExport): Row[] {
   for (const r of t.diary_entries.rows) {
     out.push(row('diary', legacyUuid('diary_entries', r.id), {
       date: s(r.date), foodId: food(r.foodItemId), amount: n(r.actualAmount), unit: s(r.measurementType),
+      addedAt: n(r.id),
     }));
   }
   for (const r of t.recurring_entries.rows) {

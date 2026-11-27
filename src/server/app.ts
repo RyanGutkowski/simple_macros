@@ -5,9 +5,11 @@ import { Hono } from 'hono';
 import { checkRow } from '../core/validate.ts';
 import type { Row } from '../core/types.ts';
 import type { Store } from './store.ts';
+import { lookupOpenFoodFacts, type BarcodeLookup } from './barcode.ts';
 
 export interface AppOptions {
   version?: Record<string, string>;
+  lookupBarcode?: BarcodeLookup;
 }
 
 /** Most changes one sync request may push. */
@@ -20,6 +22,15 @@ export function createApp(store: Store, opts: AppOptions = {}): Hono<Env> {
 
   app.get('/api/ping', (c) => c.text('ok'));
   app.get('/api/version', (c) => c.json(opts.version ?? {}));
+
+  /** A new device trades a pairing code (`pairing-code` on the server) for its token. */
+  app.post('/api/pair', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { code?: unknown; name?: unknown };
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 60) : 'device';
+    const token = typeof body.code === 'string' ? store.redeemPairingCode(body.code, name) : null;
+    if (!token) return c.json({ error: 'That code is wrong or has expired. Make a new one on the server.' }, 403);
+    return c.json({ token });
+  });
 
   app.use('/api/*', async (c, next) => {
     const auth = c.req.header('authorization') ?? '';
@@ -61,6 +72,18 @@ export function createApp(store: Store, opts: AppOptions = {}): Hono<Env> {
     const have = new Set(pulled.rows.map((r) => `${r.table}/${r.id}`));
     const rows = pulled.rows.concat(stale.filter((r) => !have.has(`${r.table}/${r.id}`)));
     return c.json({ cursor: pulled.cursor, more: pulled.more, rows, rejected });
+  });
+
+  /** Open Food Facts lookup: { food } (not saved; the device saves it), or 404. */
+  app.get('/api/barcode/:code', async (c) => {
+    const code = c.req.param('code');
+    if (!/^\d{6,14}$/.test(code)) return c.json({ error: 'not a barcode' }, 400);
+    try {
+      const food = await (opts.lookupBarcode ?? lookupOpenFoodFacts)(code);
+      return food ? c.json({ food }) : c.json({ error: 'Not found in Open Food Facts' }, 404);
+    } catch (e) {
+      return c.json({ error: `Barcode lookup failed: ${(e as Error).message}` }, 502);
+    }
   });
 
   return app;

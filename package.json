@@ -4,19 +4,32 @@
   "version": "0.1.0",
   "description": "Macro tracking: an offline-first PWA with a sync server on laptop-server",
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "server": "node src/server/main.ts serve --data data",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "server": "node src/server/main.ts serve --data data --web dist",
     "cli": "node src/server/main.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@hono/node-server": "^1",
-    "hono": "^4"
+    "barcode-detector": "^3.2.5",
+    "hono": "^4",
+    "idb": "^8.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "@types/node": "^24",
-    "typescript": "^5"
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^5",
+    "vite": "^8.4.0"
   }
 }
