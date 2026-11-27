@@ -1,14 +1,13 @@
-// Barcode scanning with the camera. Uses the browser's own BarcodeDetector when it has one
-// (Chrome on Android), otherwise a bundled decoder (served by our server, so it works offline).
-// A food already in the database is found offline; a new one is looked up in Open Food Facts
-// through the server.
+// The BARCODE tab: the camera fills the sheet with a viewfinder. Uses the browser's own
+// BarcodeDetector when it has one (Chrome on Android), otherwise a bundled decoder served by our
+// server (so it works offline). A food already in the database is found offline; a new one is
+// looked up in Open Food Facts through the server.
 
 import { useEffect, useRef, useState } from 'react';
 import { saveFood } from '../../core/ops.ts';
 import type { Food } from '../../core/types.ts';
 import { lookupBarcode } from '../api.ts';
 import { store } from '../store.ts';
-import { Field, Sheet } from './Sheet.tsx';
 
 interface Detector {
   detect(source: CanvasImageSource): Promise<{ rawValue: string }[]>;
@@ -31,21 +30,19 @@ async function makeDetector(): Promise<Detector> {
   return new BarcodeDetector({ formats: FORMATS as never });
 }
 
-export function Scanner(props: {
-  onClose: () => void;
+export function ScannerPanel(props: {
   onFood: (id: string) => void;
   onNew: (initial: Partial<Food>, note: string) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [status, setStatus] = useState('Starting the camera…');
+  const [status, setStatus] = useState('Point camera at a barcode to scan automatically');
+  const [cameraOk, setCameraOk] = useState(true);
   const [typed, setTyped] = useState('');
-  const [busy, setBusy] = useState(false);
   const done = useRef(false);
 
   const handle = async (code: string) => {
     if (done.current) return;
     done.current = true;
-    setBusy(true);
     const known = store.list('foods').find((f) => f.barcode === code);
     if (known) return props.onFood(known.id);
     if (!navigator.onLine) {
@@ -74,7 +71,6 @@ export function Scanner(props: {
         v.srcObject = stream;
         await v.play();
         const detector = await makeDetector();
-        setStatus('Point the camera at a barcode');
         while (!stop && !done.current) {
           if (v.readyState >= 2) {
             const found = await detector.detect(v).catch(() => []);
@@ -88,7 +84,8 @@ export function Scanner(props: {
           await new Promise((r) => setTimeout(r, 150));
         }
       } catch (e) {
-        setStatus(`Camera unavailable (${(e as Error).message}). Type the barcode instead.`);
+        setCameraOk(false);
+        setStatus(`Camera unavailable (${(e as Error).message}). Type the barcode below.`);
       }
     })();
     return () => {
@@ -98,19 +95,19 @@ export function Scanner(props: {
   }, []);
 
   return (
-    <Sheet title="Scan barcode" onClose={props.onClose}>
+    <div className="scanner">
       <div className="camera">
         <video ref={video} playsInline muted />
-        <div className="aim" />
+        <div className="viewfinder" />
+        {cameraOk && <p className="camera-hint">Place a barcode inside the viewfinder rectangle to scan it.</p>}
       </div>
-      <p className="muted center">{status}</p>
-      <Field label="Or type the barcode">
-        <div className="row">
-          <input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
-            onKeyDown={(e) => e.key === 'Enter' && typed.length >= 6 && void handle(typed)} />
-          <button disabled={busy || typed.length < 6} onClick={() => void handle(typed)}>Look up</button>
-        </div>
-      </Field>
-    </Sheet>
+      <div className="scan-status">{status}</div>
+      <div className="scan-type">
+        <input inputMode="numeric" placeholder="Or type the barcode" value={typed}
+          onChange={(e) => setTyped(e.target.value.replace(/\D/g, ''))}
+          onKeyDown={(e) => e.key === 'Enter' && typed.length >= 6 && void handle(typed)} />
+        <button disabled={typed.length < 6} onClick={() => void handle(typed)}>Look up</button>
+      </div>
+    </div>
   );
 }

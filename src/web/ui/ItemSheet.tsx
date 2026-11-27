@@ -1,4 +1,5 @@
-// How much of a food: add it to a day (once or every day), or change/remove a diary entry.
+// How much of a food (the old app's item sheet): add it to a day once or every day, or change or
+// remove a diary entry.
 
 import { useState } from 'react';
 import { scaled } from '../../core/macros.ts';
@@ -6,10 +7,11 @@ import { addRecurring, addToDiary, ingredientsOf, removeDiary, setDiaryAmount } 
 import type { DiaryEntry } from '../../core/types.ts';
 import type { WithId } from '../../core/macros.ts';
 import { store } from '../store.ts';
-import { grams, kcal, longDate, num, parsePositive, useStore } from '../util.ts';
+import { longDate, num, parsePositive, useStore } from '../util.ts';
 import { FoodForm } from './FoodForm.tsx';
+import { Icon } from './icons.tsx';
 import { RecipeEditor } from './RecipeEditor.tsx';
-import { Field, Sheet } from './Sheet.tsx';
+import { FloatField, Sheet } from './Sheet.tsx';
 
 export function ItemSheet(props: {
   foodId: string;
@@ -63,36 +65,39 @@ export function ItemSheet(props: {
   };
 
   return (
-    <Sheet title={food.name} onClose={props.onClose}>
+    <Sheet onClose={props.onClose}>
+      <div className="item-head">
+        <h2 className="sheet-title">{food.name}</h2>
+        <button className="icon" onClick={() => setEditFood(true)} aria-label={isRecipe ? 'Edit recipe' : 'Edit food'}><Icon name="edit" /></button>
+      </div>
       <p className="muted">
-        {food.brand ? `${food.brand} · ` : ''}{kcal(food.calories)} kcal per {num(food.baseAmount)} {food.unit}
-        {isRecipe ? ` · recipe, adds its ${parts} ingredient${parts === 1 ? '' : 's'}` : ''}
+        {food.brand ? `${food.brand} · ` : ''}per {num(food.baseAmount)} {food.unit}
+        {isRecipe ? ` · adds its ${parts} ingredient${parts === 1 ? '' : 's'}` : ''}
       </p>
-      <Field label={`Amount (${food.unit})`}>
-        <input inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && (props.entry ? save() : add())} />
-      </Field>
-      <div className="preview">
-        <span><b>{kcal(m.calories)}</b> kcal</span>
-        <span>P {grams(m.protein)}</span>
-        <span>C {grams(m.carbs)}</span>
-        <span>F {grams(m.fat)}</span>
-        <span>Fiber {grams(m.fiber)}</span>
+      <h3 className="label">Amount</h3>
+      <FloatField label="Amount" suffix={food.unit} inputMode="decimal" autoFocus value={amount}
+        onChange={(e) => setAmount(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (props.entry ? save() : add())} />
+      <div className="card preview-card">
+        <span>Calories: {Math.round(m.calories)}</span>
+        <span>Protein: {num(m.protein, 1)} g</span>
+        <span>Carbs: {num(m.carbs, 1)} g</span>
+        <span>Fat: {num(m.fat, 1)} g</span>
+        <span>Fiber: {num(m.fiber, 1)} g</span>
       </div>
       {note && <p className="note">{note}</p>}
-      <div className="row wrap">
+      <div className="actions">
         {props.entry ? (
           <>
+            <button className="outline danger-text" onClick={() => { void store.commit(removeDiary(props.entry!.id)); props.onClose(); }}>Remove</button>
             <button disabled={value === null} onClick={save}>Save</button>
-            <button className="danger" onClick={() => { void store.commit(removeDiary(props.entry!.id)); props.onClose(); }}>Remove</button>
           </>
         ) : (
           <>
+            <button className="outline" onClick={props.onClose}>Cancel</button>
+            {!isRecipe && <button className="outline" disabled={value === null} onClick={addEveryDay}>Add Recurring</button>}
             <button disabled={value === null} onClick={add}>Add</button>
-            {!isRecipe && <button className="ghost" disabled={value === null} onClick={addEveryDay}>Add every day</button>}
           </>
         )}
-        <button className="ghost" onClick={() => setEditFood(true)}>{isRecipe ? 'Edit recipe' : 'Edit food'}</button>
       </div>
     </Sheet>
   );

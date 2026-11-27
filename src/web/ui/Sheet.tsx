@@ -1,8 +1,9 @@
-// A bottom sheet (full screen on phones) and a few small shared pieces.
+// Bottom sheets and fields in the old app's style: a drag handle, an optional big title, filled
+// inputs whose label floats up once there's a value, and uppercase action buttons.
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, type InputHTMLAttributes, type ReactNode } from 'react';
 
-export function Sheet(props: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Sheet(props: { title?: string; onClose: () => void; children: ReactNode; tall?: boolean; flush?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
     window.addEventListener('keydown', onKey);
@@ -10,13 +11,41 @@ export function Sheet(props: { title: string; onClose: () => void; children: Rea
   }, [props.onClose]);
   return (
     <div className="sheet-backdrop" onClick={props.onClose}>
-      <div className={`sheet${props.wide ? ' wide' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={props.title}>
-        <div className="sheet-head">
-          <h2>{props.title}</h2>
-          <button className="icon" onClick={props.onClose} aria-label="Close">✕</button>
+      <div className={`sheet${props.tall ? ' tall' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={props.title}>
+        <button className="handle" onClick={props.onClose} aria-label="Close"><span /></button>
+        <div className={`sheet-body${props.flush ? ' flush' : ''}`}>
+          {props.title && <h2 className="sheet-title">{props.title}</h2>}
+          {props.children}
         </div>
-        <div className="sheet-body">{props.children}</div>
       </div>
+    </div>
+  );
+}
+
+/** A filled text field whose label sits inside it until there's a value. */
+export function FloatField(props: InputHTMLAttributes<HTMLInputElement> & { label: string; suffix?: string; list?: string }) {
+  const { label, suffix, className, ...input } = props;
+  const id = useId();
+  return (
+    <div className={`ff${suffix ? ' has-suffix' : ''}${className ? ` ${className}` : ''}`}>
+      <input id={id} placeholder=" " {...input} />
+      <label htmlFor={id}>{label}</label>
+      {suffix && <span className="ff-suffix">{suffix}</span>}
+    </div>
+  );
+}
+
+/** Free-text unit with the old app's suggestions. */
+export const UNITS = ['g', 'oz', 'ml', 'serving', 'piece', 'tbsp', 'tsp', 'cup'];
+
+export function UnitField(props: { label?: string; value: string; onChange: (v: string) => void }) {
+  const listId = useId();
+  return (
+    <div className="ff unit">
+      <input id={`${listId}-in`} placeholder=" " list={listId} value={props.value} onChange={(e) => props.onChange(e.target.value)} />
+      <label htmlFor={`${listId}-in`}>{props.label ?? 'Unit'}</label>
+      <span className="ff-caret">▾</span>
+      <datalist id={listId}>{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
     </div>
   );
 }
@@ -54,9 +83,9 @@ export function Confirm(props: { title: string; message: string; action: string;
   return (
     <Sheet title={props.title} onClose={props.onClose}>
       <p className="muted">{props.message}</p>
-      <div className="row end">
-        <button className="ghost" onClick={props.onClose}>Cancel</button>
-        <button className="danger" onClick={() => { props.onClose(); props.onConfirm(); }}>{props.action}</button>
+      <div className="actions">
+        <button className="outline" onClick={props.onClose}>Cancel</button>
+        <button className="danger-fill" onClick={() => { props.onClose(); props.onConfirm(); }}>{props.action}</button>
       </div>
     </Sheet>
   );

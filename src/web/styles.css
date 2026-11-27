@@ -150,24 +150,87 @@ button.card:hover { border-color: var(--line); }
 .macro-line b { color: var(--text); }
 .section { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; margin: 16px 4px 4px; }
 
-/* Sheets */
-.sheet-backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-end; justify-content: center; }
+/* Sheets (bottom sheets like the old app's) */
+.sheet-backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.55); display: flex; align-items: flex-end; justify-content: center; }
 .sheet {
-  width: 100%; max-width: 560px; max-height: 92dvh; display: flex; flex-direction: column;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 18px 18px 0 0;
+  width: 100%; max-width: 640px; max-height: 92dvh; display: flex; flex-direction: column;
+  background: #121212; border-radius: 26px 26px 0 0; overflow: hidden;
   padding-bottom: env(safe-area-inset-bottom);
 }
-.sheet.wide { max-width: 720px; height: 92dvh; }
-@media (min-width: 760px) { .sheet-backdrop { align-items: center; } .sheet { border-radius: 18px; } }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 8px 4px 16px; }
-.sheet-head h2 { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sheet-body { overflow-y: auto; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.sheet.tall { height: 64dvh; }
+@media (min-width: 760px) { .sheet-backdrop { align-items: center; } .sheet { border-radius: 26px; } }
+.handle { background: none; padding: 12px 0 8px; display: flex; justify-content: center; border-radius: 0; flex-shrink: 0; width: 100%; }
+.handle span { width: 36px; height: 4px; border-radius: 2px; background: #4a4a4a; }
+.sheet-body { overflow-y: auto; padding: 4px 22px 22px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.sheet-body.flush { padding: 0; gap: 0; }
+.sheet-title { font-size: 26px; font-weight: 700; margin: 4px 0 6px; }
+.item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.item-head .icon { color: #9a9a9a; }
 .menu { display: flex; flex-direction: column; gap: 8px; }
 .menu button { background: var(--raised); color: var(--text); text-align: left; font-weight: 500; }
-.menu button.danger { color: var(--red); }
+.menu button.danger { color: var(--red); background: var(--raised); border: 0; }
 .preview { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--muted); font-size: 14px; padding: 6px 0; }
 .preview b { color: var(--text); }
-.tabs-row button { flex: 1; }
+.preview-card { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; font-size: 16px; color: #cfcfcf; background: #1a1a1a; }
+.form { display: flex; flex-direction: column; gap: 12px; }
+.pad { padding: 18px 22px 22px; }
+
+/* Filled fields with floating labels */
+.ff { position: relative; }
+.ff input, textarea {
+  width: 100%; background: #1e1e1e; border: 0; border-bottom: 1px solid #333; border-radius: 6px 6px 0 0;
+  color: var(--text); font-size: 18px; padding: 26px 16px 10px; outline: none;
+}
+.ff input:focus, textarea:focus { border-bottom-color: var(--green); outline: none; }
+.ff label {
+  position: absolute; left: 16px; top: 19px; color: #8a8a8a; font-size: 18px; pointer-events: none;
+  transition: top 0.12s, font-size 0.12s, color 0.12s;
+}
+.ff input:focus + label, .ff input:not(:placeholder-shown) + label { top: 6px; font-size: 13px; }
+.ff input:focus + label { color: var(--green); }
+.ff.has-suffix input { padding-right: 70px; }
+.ff-suffix { position: absolute; right: 16px; top: 22px; color: #8a8a8a; font-size: 16px; }
+.ff.unit input { padding-right: 40px; }
+.ff-caret { position: absolute; right: 16px; top: 20px; color: #cfcfcf; pointer-events: none; }
+textarea { padding: 16px; font: inherit; font-size: 18px; resize: vertical; border-radius: 12px; border: 0; }
+textarea::placeholder { color: #8a8a8a; }
+
+/* Action buttons: uppercase, letter-spaced, like the old app */
+.actions { display: flex; gap: 12px; margin-top: 8px; }
+.actions button, button.wide { flex: 1; text-transform: uppercase; letter-spacing: 0.14em; font-weight: 700; font-size: 16px; padding: 16px 10px; border-radius: 10px; }
+button.wide { width: 100%; }
+button.outline { background: transparent; color: var(--text); border: 1px solid #333; }
+button.outline:disabled { color: var(--disabled); }
+button.danger-fill { background: var(--red); color: #000; }
+button.danger-text { color: var(--red); }
+.actions button { letter-spacing: 0.08em; padding: 15px 6px; white-space: nowrap; }
+.text-button { background: none; color: var(--green); text-transform: uppercase; letter-spacing: 0.14em; font-weight: 700; font-size: 16px; align-self: flex-start; padding: 10px 16px; }
+.sub-title { color: #9a9a9a; font-size: 17px; font-weight: 700; margin: 10px 0 0; }
+.recipe-macros { color: #9a9a9a; font-size: 17px; margin: 4px 0; }
+.ingredients { display: flex; flex-direction: column; gap: 8px; }
+.ingredient { display: flex; align-items: center; gap: 10px; }
+.ingredient-name { font-weight: 600; }
+.ingredient .amount { width: 110px; flex-shrink: 0; }
+.ingredient .amount input { font-size: 16px; padding: 22px 10px 6px; }
+.ingredient .amount label { left: 10px; }
+.ingredient .icon { color: #8a8a8a; font-size: 18px; }
+.ai-prompt { font-size: 18px; }
+
+/* BARCODE / MANUAL / AI tabs */
+.tabs { display: flex; background: #2e2e2e; flex-shrink: 0; }
+.tabs button {
+  flex: 1; background: none; border-radius: 0; color: #cfcfcf; padding: 20px 0 18px;
+  text-transform: uppercase; letter-spacing: 0.14em; font-size: 17px; font-weight: 600;
+  border-bottom: 3px solid transparent;
+}
+.tabs button.on { color: var(--green); border-bottom-color: var(--green); background: #3a3a3a; }
+.tab-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+
+/* Full-screen picker ("Add Food to Diary") */
+.overlay { position: fixed; inset: 0; z-index: 15; background: var(--bg); overflow-y: auto; padding-bottom: 96px; }
+.overlay-head { display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 8px 0; }
+.overlay-head h2 { font-size: 20px; flex: 1; }
+.overlay-head .icon { font-size: 24px; }
 
 .search {
   display: flex; align-items: center; gap: 14px; padding: 0 18px; height: 60px;
@@ -176,7 +239,7 @@ button.card:hover { border-color: var(--line); }
 }
 .search input { border: 0; background: none; padding: 0; font-size: 18px; outline: none; }
 .search input:focus { outline: none; }
-.sheet .search { height: 52px; flex-shrink: 0; border-radius: 10px; margin-top: 4px; }
+.sheet .search { height: 56px; flex-shrink: 0; position: static; }
 .seg { display: inline-flex; background: var(--raised); border-radius: 10px; padding: 3px; gap: 2px; flex-shrink: 0; }
 .seg button { background: none; color: var(--muted); padding: 6px 10px; border-radius: 8px; font-weight: 500; }
 .seg button.on { background: var(--surface); color: var(--text); }
@@ -233,10 +296,16 @@ button.card:hover { border-color: var(--line); }
 .weight-row .icon { color: #9a9a9a; padding: 6px 8px; }
 .weight-row .icon.trash { color: var(--red); }
 
-/* Scanner */
-.camera { position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 4 / 3; }
-.camera video { width: 100%; height: 100%; object-fit: cover; }
-.camera .aim { position: absolute; left: 12%; right: 12%; top: 38%; bottom: 38%; border: 2px solid var(--green); border-radius: 8px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.35); }
+/* Scanner (BARCODE tab) */
+.scanner { display: flex; flex-direction: column; flex: 1; }
+.camera { position: relative; background: #000; flex: 1; min-height: 320px; overflow: hidden; }
+.camera video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.viewfinder { position: absolute; left: 8%; right: 8%; top: 7%; bottom: 13%; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.45); }
+.camera-hint { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; color: #fff; font-size: 16px; padding: 0 12px; }
+.scan-status { background: #2e2e2e; color: #cfcfcf; text-align: center; padding: 16px 12px; font-size: 16px; }
+.scan-type { display: flex; gap: 8px; padding: 10px 16px; background: #121212; }
+.scan-type input { background: #1e1e1e; border: 0; }
+.scan-type button { white-space: nowrap; }
 
 /* Settings */
 .choices { display: flex; flex-direction: column; gap: 8px; }
