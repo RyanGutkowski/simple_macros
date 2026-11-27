@@ -1,205 +1,289 @@
-// Weight log with a graph of weight (and its moving average) against daily calories.
+// Weight log, laid out like the old app's: range and series chips, a two-axis graph (weight on the
+// left in green, calories on the right in orange), latest and change, and all entries.
+//
+// Graph rules from the old app (WeightFragment): with Moving Avg on, each series is replaced by its
+// average over the last N entries in the range; today's calories are left out (the day isn't over);
+// a range with fewer than two weights also draws the weight before it.
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { dayTotals } from '../../core/macros.ts';
 import { addDays, localToday, newId } from '../../core/ops.ts';
 import type { DiaryEntry, Weight as WeightRow, WeightUnit } from '../../core/types.ts';
 import type { WithId } from '../../core/macros.ts';
 import { store } from '../store.ts';
 import { convertWeight, kcal, longDate, num, parsePositive, settingsWrite, useSettings, useStore } from '../util.ts';
-import { Field, Sheet } from './Sheet.tsx';
+import { Icon } from './icons.tsx';
+import { Confirm, Field, Sheet } from './Sheet.tsx';
 
-const RANGES: [string, string, number | null][] = [
-  ['W1', '1W', 7], ['M1', '1M', 30], ['M3', '3M', 91], ['Y1', '1Y', 365], ['Y3', '3Y', 1095], ['Y5', '5Y', 1826], ['ALL', 'All', null],
+const RANGES: [string, string, (today: string) => string | null][] = [
+  ['W1', '1W', (t) => addDays(t, -7)],
+  ['M1', '1M', (t) => addMonths(t, -1)],
+  ['M3', '3M', (t) => addMonths(t, -3)],
+  ['Y1', '1Y', (t) => addMonths(t, -12)],
+  ['Y3', '3Y', (t) => addMonths(t, -36)],
+  ['Y5', '5Y', (t) => addMonths(t, -60)],
+  ['ALL', 'All', () => null],
 ];
+
+function addMonths(date: string, months: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString().slice(0, 10);
+}
+
+type Point = { date: string; value: number };
 
 export function Weight() {
   const s = useStore();
   const settings = useSettings();
   const unit = settings.weightUnit;
   const g = settings.graph;
-  const [editing, setEditing] = useState<WithId<WeightRow> | 'new' | null>(null);
   const v = s.getVersion();
+  const [editing, setEditing] = useState<WithId<WeightRow> | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<WithId<WeightRow> | null>(null);
+  const [panel, setPanel] = useState(false);
+  const setGraph = (patch: Partial<typeof g>) => void store.commit(settingsWrite({ ...settings, graph: { ...g, ...patch } }));
 
-  const weights = useMemo(
+  const all = useMemo(
     () => s.list('weights').map((w) => ({ ...w, value: convertWeight(w.value, w.unit, unit) })).sort((a, b) => a.date.localeCompare(b.date)),
     [v, unit],
   );
   const today = localToday();
-  const days = RANGES.find((r) => r[0] === g.timeRange)?.[2] ?? null;
-  const from = days === null ? (weights[0]?.date ?? today) : addDays(today, -days);
+  const cutoff = (RANGES.find((r) => r[0] === g.timeRange) ?? RANGES[2])[2](today);
+  const inRange = all.filter((w) => cutoff === null || w.date >= cutoff);
 
-  const calories = useMemo(() => {
-    if (!g.showCalories) return new Map<string, number>();
+  const calories = useMemo<Point[]>(() => {
+    if (!g.showCalories) return [];
     const foods = new Map(s.list('foods').map((f) => [f.id, f]));
     const byDay = new Map<string, DiaryEntry[]>();
-    for (const e of s.list('diary')) if (e.date >= from) (byDay.get(e.date) ?? byDay.set(e.date, []).get(e.date)!).push(e);
+    for (const e of s.list('diary')) {
+      if (e.date === today || (cutoff !== null && e.date < cutoff) || e.date > today) continue;
+      (byDay.get(e.date) ?? byDay.set(e.date, []).get(e.date)!).push(e);
+    }
     const recurring = s.list('recurring');
     const overrides = s.list('overrides');
-    const out = new Map<string, number>();
-    for (const [day, diary] of byDay) out.set(day, dayTotals(day, { foods, diary, recurring, overrides }).calories);
-    return out;
-  }, [v, from, g.showCalories]);
+    return [...byDay.entries()]
+      .map(([date, diary]) => ({ date, value: dayTotals(date, { foods, diary, recurring, overrides }).calories }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }, [v, cutoff, today, g.showCalories]);
 
-  const setGraph = (patch: Partial<typeof g>) => void store.commit(settingsWrite({ ...settings, graph: { ...g, ...patch } }));
-  const shown = weights.filter((w) => w.date >= from);
-  const latest = weights[weights.length - 1];
+  let weights: Point[] = inRange;
+  if (weights.length < 2 && cutoff !== null) {
+    const prev = [...all].reverse().find((w) => w.date < cutoff);
+    if (prev) weights = [prev, ...weights];
+  }
+
+  const latest = all[all.length - 1];
+  const change = inRange.length >= 2 ? inRange[inRange.length - 1].value - inRange[0].value : null;
+  const firstDates = [all[0]?.date, calories[0]?.date].filter((d): d is string => !!d).sort();
+  const xStart = cutoff ?? firstDates[0] ?? today;
 
   return (
     <div className="screen">
-      <div className="card">
-        <div className="summary-top">
-          <div>
-            <div className="big">{latest ? `${num(latest.value, 1)} ${unit}` : '—'}</div>
-            <div className="muted">{latest ? longDate(latest.date) : 'No weights yet'}</div>
-          </div>
-          {shown.length > 1 && (
-            <div className="left">
-              <div className="big">{signed(shown[shown.length - 1].value - shown[0].value)}</div>
-              <div className="muted">over this range</div>
-            </div>
-          )}
-        </div>
-        <div className="seg ranges">
-          {RANGES.map(([id, label]) => (
-            <button key={id} className={g.timeRange === id ? 'on' : ''} onClick={() => setGraph({ timeRange: id })}>{label}</button>
-          ))}
-        </div>
-        <Chart weights={shown} calories={calories} from={from} to={today} unit={unit}
-          showWeight={g.showWeight} showCalories={g.showCalories} ma={g.showMovingAverage ? g.movingAverageDays : 0} all={weights} />
-        <div className="row wrap toggles">
-          <label><input type="checkbox" checked={g.showWeight} onChange={(e) => setGraph({ showWeight: e.target.checked })} /> Weight</label>
-          <label><input type="checkbox" checked={g.showCalories} onChange={(e) => setGraph({ showCalories: e.target.checked })} /> Calories</label>
-          <label><input type="checkbox" checked={g.showMovingAverage} onChange={(e) => setGraph({ showMovingAverage: e.target.checked })} /> Average of</label>
-          <input className="tiny" inputMode="numeric" value={g.movingAverageDays}
-            onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= 2 && n <= 90) setGraph({ movingAverageDays: n }); }} />
-          <span className="muted">days</span>
-        </div>
+      <div className="weight-head">
+        <h3 className="label">Weight log</h3>
+        <button className="icon gear" onClick={() => setPanel(!panel)} aria-label="Chart settings"><Icon name="gear" size={28} /></button>
+        <button className="pill-button" onClick={() => setEditing('new')}>+ Log weight</button>
       </div>
 
-      <div className="row">
-        <h3 className="section">Entries</h3>
-        <button className="push" onClick={() => setEditing('new')}>＋ Weight</button>
+      <div className="chips ranges">
+        {RANGES.map(([id, label]) => (
+          <button key={id} className={`chip ${g.timeRange === id ? 'on' : ''}`} onClick={() => setGraph({ timeRange: id })}>{label}</button>
+        ))}
       </div>
-      <div className="list">
-        {weights.length === 0 && <p className="empty">No weights yet.</p>}
-        {[...weights].reverse().slice(0, 200).map((w, i, arr) => {
-          const prev = arr[i + 1];
+      <div className="chips">
+        <button className={`chip ${g.showWeight ? 'on' : ''}`} onClick={() => setGraph({ showWeight: !g.showWeight })}>Weight</button>
+        <button className={`chip ${g.showCalories ? 'on' : ''}`} onClick={() => setGraph({ showCalories: !g.showCalories })}>Calories</button>
+        <button className={`chip ${g.showMovingAverage ? 'on' : ''}`} onClick={() => setGraph({ showMovingAverage: !g.showMovingAverage })}>Moving Avg</button>
+      </div>
+      {panel && (
+        <div className="card slider-panel">
+          <span className="muted">Moving average</span>
+          <input type="range" min={2} max={30} value={g.movingAverageDays}
+            onChange={(e) => setGraph({ movingAverageDays: Number(e.target.value) })} />
+          <span>{g.movingAverageDays} days</span>
+        </div>
+      )}
+
+      <Chart
+        weights={g.showWeight ? weights : []}
+        calories={g.showCalories ? calories : []}
+        ma={g.showMovingAverage ? g.movingAverageDays : 0}
+        from={xStart}
+        to={today}
+        unit={unit}
+      />
+
+      <div className="weight-facts">
+        <div>Latest:&nbsp; {latest ? <>{latest.value.toFixed(1)} {unit.toUpperCase()}&nbsp; ({latest.date})</> : 'No entries yet'}</div>
+        <div>Change:&nbsp; {change === null ? '—' : <>{change > 0 ? '↑ ' : change < 0 ? '↓ ' : ''}{Math.abs(change).toFixed(1)} {unit.toUpperCase()} in range</>}</div>
+      </div>
+
+      <h3 className="label">All entries</h3>
+      <div className="weight-rows">
+        {all.length === 0 && <p className="empty">No weights yet.</p>}
+        {[...all].reverse().map((w) => {
+          const raw = s.list('weights').find((x) => x.id === w.id)!;
           return (
-            <button key={w.id} className="item" onClick={() => setEditing(s.list('weights').find((x) => x.id === w.id)!)}>
-              <div className="item-main">
-                <span className="item-name">{num(w.value, 1)} {unit}</span>
-                <span className="item-sub">{longDate(w.date)}</span>
-              </div>
-              {prev && <span className="macro-line">{signed(w.value - prev.value)}</span>}
-            </button>
+            <div key={w.id} className="weight-row">
+              <span className="muted">{longDate(w.date)}</span>
+              <b>{w.value.toFixed(1)} {unit}</b>
+              <button className="icon" aria-label="Edit" onClick={() => setEditing(raw)}><Icon name="edit" /></button>
+              <button className="icon trash" aria-label="Delete" onClick={() => setDeleting(raw)}><Icon name="trash" /></button>
+            </div>
           );
         })}
       </div>
+
       {editing && <WeightSheet entry={editing === 'new' ? null : editing} unit={unit} onClose={() => setEditing(null)} />}
+      {deleting && (
+        <Confirm
+          title="Delete Entry"
+          message={`Delete the weight for ${longDate(deleting.date)}?`}
+          action="Delete"
+          onConfirm={() => void store.commit([{ table: 'weights', id: deleting.id, data: null }])}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </div>
   );
 }
 
-function signed(d: number): string {
-  return `${d > 0 ? '+' : d < 0 ? '−' : '±'}${num(Math.abs(d), 1)}`;
+/** The old app's moving average: the mean of the last `n` points, ending at each point. */
+function movingAverage(points: Point[], n: number): Point[] {
+  return points.map((p, i) => {
+    const slice = points.slice(Math.max(0, i - n + 1), i + 1);
+    return { date: p.date, value: slice.reduce((a, b) => a + b.value, 0) / slice.length };
+  });
 }
 
-/** Trailing average over the `days` days ending at each entry. */
-function movingAverage(all: { date: string; value: number }[], days: number): Map<string, number> {
-  const out = new Map<string, number>();
-  let start = 0;
-  let sum = 0;
-  for (let i = 0; i < all.length; i++) {
-    sum += all[i].value;
-    const cutoff = addDays(all[i].date, -(days - 1));
-    while (all[start].date < cutoff) sum -= all[start++].value;
-    out.set(all[i].date, sum / (i - start + 1));
-  }
+/** Round, evenly spaced axis values covering lo..hi. */
+function niceTicks(lo: number, hi: number, count: number): number[] {
+  if (!(hi > lo)) return [lo];
+  const raw = (hi - lo) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 4, 5, 8, 10].map((m) => m * mag).find((x) => x >= raw) ?? raw;
+  const out: number[] = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + step * 1e-9; t += step) out.push(Number(t.toFixed(6)));
   return out;
 }
 
-function Chart(props: {
-  weights: { date: string; value: number }[];
-  all: { date: string; value: number }[];
-  calories: Map<string, number>;
-  from: string;
-  to: string;
-  unit: WeightUnit;
-  showWeight: boolean;
-  showCalories: boolean;
-  ma: number;
-}) {
-  const W = 600, H = 240, L = 44, R = 44, T = 12, B = 24;
-  const svg = useRef<SVGSVGElement>(null);
+/** A smooth path through the points (MPAndroidChart's cubic bezier, intensity 0.2). */
+function cubicPath(pts: [number, number][]): string {
+  if (!pts.length) return '';
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const p0 = pts[Math.max(0, i - 2)], p1 = pts[i - 1], p2 = pts[i], p3 = pts[Math.min(pts.length - 1, i + 1)];
+    const c1x = p1[0] + (p2[0] - p0[0]) * 0.2, c1y = p1[1] + (p2[1] - p0[1]) * 0.2;
+    const c2x = p2[0] - (p3[0] - p1[0]) * 0.2, c2y = p2[1] - (p3[1] - p1[1]) * 0.2;
+    d += `C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+const MONTH_DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(360);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    setW(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+function Chart(props: { weights: Point[]; calories: Point[]; ma: number; from: string; to: string; unit: WeightUnit }) {
+  const [box, W] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<string | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const both = props.weights.length > 0 && props.calories.length > 0;
+  const H = 300, T = 12, B = 26, L = 54, R = both ? 58 : 14;
+
+  const w = props.ma ? movingAverage(props.weights, props.ma) : props.weights;
+  const c = props.ma ? movingAverage(props.calories, props.ma) : props.calories;
   const t0 = Date.parse(props.from), t1 = Math.max(Date.parse(props.to), t0 + 86_400_000);
   const x = (d: string) => L + ((Date.parse(d) - t0) / (t1 - t0)) * (W - L - R);
-  const ma = useMemo(() => (props.ma ? movingAverage(props.all, props.ma) : null), [props.all, props.ma]);
-  const ws = props.weights;
-  const vals = ws.map((w) => w.value).concat(ma ? ws.map((w) => ma.get(w.date)!) : []);
-  const lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
-  const y = (v: number) => T + (1 - (v - lo) / Math.max(hi - lo, 1)) * (H - T - B);
-  const calDays = [...props.calories.entries()].filter(([d]) => d >= props.from).sort((a, b) => a[0].localeCompare(b[0]));
-  // Few days: bars from zero. Many days: a line over the range actually eaten, so it stays readable.
-  const calBars = calDays.length <= 45;
-  const cmax = Math.max(1, ...calDays.map(([, c]) => c));
-  const cmin = calBars ? 0 : Math.min(cmax - 1, ...calDays.map(([, c]) => c)) * 0.95;
-  const yc = (c: number) => H - B - ((c - cmin) / (cmax - cmin)) * (H - T - B);
-  const barW = Math.max(1, ((W - L - R) / Math.max(1, (t1 - t0) / 86_400_000)) * 0.7);
-  const path = (pts: [number, number][]) => pts.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
+  const scale = (pts: Point[], pad: number) => {
+    const vals = pts.map((p) => p.value);
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    const p = Math.max((hi - lo) * 0.06, pad);
+    return [lo - p, hi + p] as const;
+  };
+  const [wlo, whi] = w.length ? scale(w, 0.5) : [0, 1];
+  const [clo, chi] = c.length ? scale(c, 25) : [0, 1];
+  const yw = (val: number) => T + (1 - (val - wlo) / (whi - wlo)) * (H - T - B);
+  const yc = (val: number) => T + (1 - (val - clo) / (chi - clo)) * (H - T - B);
+  // Calories alone use the left axis.
+  const leftTicks = w.length ? niceTicks(wlo, whi, 6) : c.length ? niceTicks(clo, chi, 7) : [];
+  const leftY = w.length ? yw : yc;
+  const rightTicks = both ? niceTicks(clo, chi, 8) : [];
+  const days = (t1 - t0) / 86_400_000;
+  const xTicks = [0.2, 0.5, 0.8].map((f) => new Date(t0 + f * (t1 - t0)).toISOString().slice(0, 10));
+  const series = [
+    ...(w.length ? [{ name: props.ma ? 'Weight MA' : 'Weight', cls: props.ma ? 'w-ma' : 'w', pts: w.map((p) => [x(p.date), yw(p.value)] as [number, number]) }] : []),
+    ...(c.length ? [{ name: props.ma ? 'Calories MA' : 'Calories', cls: props.ma ? 'c-ma' : 'c', pts: c.map((p) => [x(p.date), yc(p.value)] as [number, number]) }] : []),
+  ];
 
   const pick = (clientX: number) => {
     const r = svg.current!.getBoundingClientRect();
-    const px = ((clientX - r.left) / r.width) * W;
-    const t = t0 + ((px - L) / (W - L - R)) * (t1 - t0);
-    const candidates = [...ws.map((w) => w.date), ...calDays.map(([d]) => d)];
+    const t = t0 + ((clientX - r.left - L) / (W - L - R)) * (t1 - t0);
     let best: string | null = null;
-    for (const d of candidates) if (best === null || Math.abs(Date.parse(d) - t) < Math.abs(Date.parse(best) - t)) best = d;
+    for (const p of [...w, ...c]) if (best === null || Math.abs(Date.parse(p.date) - t) < Math.abs(Date.parse(best) - t)) best = p.date;
     setHover(best);
   };
-
-  if (!ws.length && !calDays.length) return <p className="empty">Nothing in this range.</p>;
-  const ticks = ws.length ? [lo, (lo + hi) / 2, hi] : [];
-  const hw = hover ? ws.find((w) => w.date === hover) : undefined;
-  const hc = hover ? props.calories.get(hover) : undefined;
+  const hw = hover ? w.find((p) => p.date === hover) : undefined;
+  const hc = hover ? c.find((p) => p.date === hover) : undefined;
 
   return (
-    <div className="chart">
-      <div className="readout">
-        {hover ? (
-          <>
-            <b>{longDate(hover)}</b>
-            {hw && <span className="w">{num(hw.value, 1)} {props.unit}</span>}
-            {hw && ma && <span className="ma">avg {num(ma.get(hw.date)!, 1)}</span>}
-            {hc !== undefined && <span className="c">{kcal(hc)} kcal</span>}
-          </>
-        ) : <span className="muted">Tap the graph for a day's numbers</span>}
-      </div>
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerDown={(e) => pick(e.clientX)} onPointerMove={(e) => e.buttons && pick(e.clientX)}>
-        {ticks.map((v) => (
-          <g key={v}>
-            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />
-            <text x={L - 6} y={y(v) + 4} textAnchor="end" className="axis">{num(v, 0)}</text>
-          </g>
-        ))}
-        {props.showCalories && calBars && calDays.map(([d, c]) => (
-          <rect key={d} x={x(d) - barW / 2} y={yc(c)} width={barW} height={H - B - yc(c)} className="cal" />
-        ))}
-        {props.showCalories && !calBars && <path d={path(calDays.map(([d, c]) => [x(d), yc(c)]))} className="cal-line" />}
-        {props.showCalories && calDays.length > 0 && (
-          <>
-            <text x={W - R + 6} y={T + 10} className="axis cal-axis">{kcal(cmax)}</text>
-            {!calBars && <text x={W - R + 6} y={H - B} className="axis cal-axis">{kcal(cmin)}</text>}
-          </>
-        )}
-        {props.showWeight && ma && ws.length > 1 && <path d={path(ws.map((w) => [x(w.date), y(ma.get(w.date)!)]))} className="ma" />}
-        {props.showWeight && ws.length > 1 && <path d={path(ws.map((w) => [x(w.date), y(w.value)]))} className="w" />}
-        {props.showWeight && ws.length <= 40 && ws.map((w) => <circle key={w.date} cx={x(w.date)} cy={y(w.value)} r={2.5} className="dot" />)}
-        {hover && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="cursor" />}
-        <text x={L} y={H - 6} className="axis">{longDate(props.from)}</text>
-        <text x={W - R} y={H - 6} textAnchor="end" className="axis">{longDate(props.to)}</text>
-      </svg>
+    <div className="chart" ref={box}>
+      {!series.length ? <p className="empty">Nothing to show in this range.</p> : (
+        <>
+          {hover && (
+            <div className="readout">
+              <b>{longDate(hover)}</b>
+              {hw && <span className="rw">{num(hw.value, 1)} {props.unit}</span>}
+              {hc && <span className="rc">{kcal(hc.value)} kcal</span>}
+            </div>
+          )}
+          <svg ref={svg} width={W} height={H} onPointerDown={(e) => pick(e.clientX)} onPointerMove={(e) => e.buttons && pick(e.clientX)} onPointerLeave={() => setHover(null)}>
+            {leftTicks.map((t) => (
+              <g key={`l${t}`}>
+                <line x1={L} x2={W - R} y1={leftY(t)} y2={leftY(t)} className="grid" />
+                <text x={L - 8} y={leftY(t) + 4} textAnchor="end" className={w.length ? 'axis-w' : 'axis-c'}>
+                  {w.length ? t.toFixed(1) : kcal(t)}
+                </text>
+              </g>
+            ))}
+            {rightTicks.map((t) => (
+              <text key={`r${t}`} x={W - R + 8} y={yc(t) + 4} className="axis-c">{kcal(t)}</text>
+            ))}
+            <line x1={L} x2={L} y1={T} y2={H - B} className="axis-line" />
+            {both && <line x1={W - R} x2={W - R} y1={T} y2={H - B} className="axis-line c" />}
+            <line x1={L} x2={W - R} y1={H - B} y2={H - B} className="axis-line" />
+            {series.map((sr) => (
+              <g key={sr.cls}>
+                {!props.ma && sr.pts.length > 1 && (
+                  <path d={`${cubicPath(sr.pts)}L${sr.pts[sr.pts.length - 1][0]},${H - B}L${sr.pts[0][0]},${H - B}Z`} className={`fill-${sr.cls}`} />
+                )}
+                <path d={cubicPath(sr.pts)} className={`line-${sr.cls}`} />
+                {sr.pts.length === 1 && <circle cx={sr.pts[0][0]} cy={sr.pts[0][1]} r={3} className={`dot-${sr.cls}`} />}
+              </g>
+            ))}
+            {days >= 3 && xTicks.map((d) => (
+              <text key={d} x={x(d)} y={H - 6} textAnchor="middle" className="axis">{MONTH_DAY.format(new Date(`${d}T00:00:00Z`))}</text>
+            ))}
+            {hover && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="cursor" />}
+          </svg>
+          <div className="legend">
+            {series.map((sr) => <span key={sr.cls}><i className={`sw-${sr.cls}`} /> {sr.name}</span>)}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -222,7 +306,7 @@ function WeightSheet(props: { entry: WithId<WeightRow> | null; unit: WeightUnit;
   };
 
   return (
-    <Sheet title={e ? 'Edit weight' : 'Add weight'} onClose={props.onClose}>
+    <Sheet title={e ? 'Edit weight' : 'Log weight'} onClose={props.onClose}>
       <div className="grid2">
         <Field label="Date"><input type="date" value={date} onChange={(ev) => ev.target.value && setDate(ev.target.value)} /></Field>
         <Field label={`Weight (${props.unit})`}>
@@ -231,7 +315,6 @@ function WeightSheet(props: { entry: WithId<WeightRow> | null; unit: WeightUnit;
       </div>
       {sameDay && <p className="note">{longDate(date)} already has {num(convertWeight(sameDay.value, sameDay.unit, props.unit), 1)} {props.unit}; saving replaces it.</p>}
       <div className="row end">
-        {e && <button className="danger" onClick={() => { void store.commit([{ table: 'weights', id: e.id, data: null }]); props.onClose(); }}>Delete</button>}
         <button className="ghost" onClick={props.onClose}>Cancel</button>
         <button disabled={v === null} onClick={save}>Save</button>
       </div>

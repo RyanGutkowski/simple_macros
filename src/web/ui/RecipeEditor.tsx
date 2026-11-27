@@ -6,7 +6,7 @@ import { scaled } from '../../core/macros.ts';
 import { store } from '../store.ts';
 import { grams, kcal, num, parsePositive, useStore } from '../util.ts';
 import { FoodForm } from './FoodForm.tsx';
-import { FoodList, SearchBar, useFoodSearch, type Sort } from './FoodPicker.tsx';
+import { FoodList, SearchBar, useFoodSearch } from './FoodPicker.tsx';
 import { Field, Sheet } from './Sheet.tsx';
 
 interface Draft {
@@ -98,14 +98,13 @@ export function RecipeEditor(props: { recipeId?: string; onClose: () => void; on
 
 function IngredientPicker(props: { onClose: () => void; onPick: (foodId: string) => void }) {
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('recent');
   const [creating, setCreating] = useState(false);
-  const foods = useFoodSearch(query, sort, { includeRecipes: false });
+  const foods = useFoodSearch(query, 'recent', { includeRecipes: false });
   if (creating) return <FoodForm onClose={() => setCreating(false)} onSaved={props.onPick} />;
   return (
     <Sheet title="Add ingredient" onClose={props.onClose} wide>
       <button className="ghost" onClick={() => setCreating(true)}>＋ New food</button>
-      <SearchBar query={query} setQuery={setQuery} sort={sort} setSort={setSort} autoFocus />
+      <SearchBar query={query} setQuery={setQuery} autoFocus />
       <FoodList foods={foods} onPick={(f) => props.onPick(f.id)} />
     </Sheet>
   );

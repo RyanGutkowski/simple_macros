@@ -9,10 +9,11 @@ import {
 import type { DiaryEntry } from '../../core/types.ts';
 import type { WithId } from '../../core/macros.ts';
 import { store } from '../store.ts';
-import { dayLabel, grams, kcal, longDate, num, parsePositive, useSettings, useStore } from '../util.ts';
+import { kcal, longDate, num, parsePositive, ratioColor, useSettings, useStore } from '../util.ts';
 import { AddFlow } from './AddFlow.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
-import { Confirm, Field, MacroLine, Menu, Sheet } from './Sheet.tsx';
+import { Confirm, Field, Menu, Sheet } from './Sheet.tsx';
+import { Icon } from './icons.tsx';
 
 export function Diary(props: { date: string; setDate: (d: string) => void }) {
   const s = useStore();
@@ -40,49 +41,56 @@ export function Diary(props: { date: string; setDate: (d: string) => void }) {
     [foods, entries, s.getVersion(), date],
   );
 
+  const fmtEntry = (amount: number, unit: string, m: Macros) =>
+    `${num(amount)} ${unit} · P ${Math.round(m.protein)}g · C ${Math.round(m.carbs)}g · F ${Math.round(m.fat)}g` +
+    (m.fiber > 0 ? ` · Fi ${Math.round(m.fiber)}g` : '');
+
   return (
     <div className="screen">
       <div className="date-nav">
-        <button className="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day">‹</button>
+        <button className="icon chevron" onClick={() => setDate(addDays(date, -1))} aria-label="Previous day">‹</button>
         <label className="date-pick">
-          <span>{dayLabel(date, today)}</span>
-          <small>{longDate(date)}</small>
+          <span>{headerDate(date)}</span>
           <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </label>
-        <button className="icon" onClick={() => setDate(addDays(date, 1))} aria-label="Next day">›</button>
+        <button className="icon chevron" onClick={() => setDate(addDays(date, 1))} aria-label="Next day">›</button>
       </div>
       {date !== today && <button className="link center" onClick={() => setDate(today)}>Back to today</button>}
 
       <Summary totals={totals} goals={settings.goals} />
 
-      <div className="list">
+      <h3 className="label">{date === today ? "Today's entries" : 'Entries'}</h3>
+      <div className="cards">
         {entries.length === 0 && recurring.length === 0 && <p className="empty">Nothing logged yet. Tap + to add food.</p>}
         {entries.map((e) => {
           const f = foods.get(e.foodId);
           if (!f) return null;
           const m = scaled(f, e.amount);
           return (
-            <button key={e.id} className="item" onClick={() => setEditing(e)}>
-              <div className="item-main">
-                <span className="item-name">{f.name}</span>
-                <span className="item-sub">{num(e.amount)} {e.unit}{f.brand ? ` · ${f.brand}` : ''}</span>
+            <button key={e.id} className="card entry" onClick={() => setEditing(e)}>
+              <div className="entry-main">
+                <span className="entry-name">{f.name}</span>
+                <span className="entry-sub">{fmtEntry(e.amount, e.unit, m)}</span>
               </div>
-              <MacroLine {...m} />
+              <span className="entry-kcal">{kcal(m.calories)} kcal <span className="chev">›</span></span>
             </button>
           );
         })}
-        {recurring.length + skipped.length > 0 && <h3 className="section">Every day</h3>}
+      </div>
+
+      {recurring.length + skipped.length > 0 && <h3 className="label">Recurring</h3>}
+      <div className="cards">
         {recurring.map((r) => {
           const f = foods.get(r.entry.foodId);
           if (!f) return null;
           const m = scaled(f, r.amount);
           return (
-            <button key={r.entry.id} className="item recurring" onClick={() => setRecurringMenu(r)}>
-              <div className="item-main">
-                <span className="item-name">↻ {f.name}</span>
-                <span className="item-sub">{num(r.amount)} {r.entry.unit}{r.override ? ' · changed for this day' : ''}</span>
+            <button key={r.entry.id} className="card entry" onClick={() => setRecurringMenu(r)}>
+              <div className="entry-main">
+                <span className="entry-name"><Icon name="repeat" size={16} className="inline-icon" /> {f.name}</span>
+                <span className="entry-sub">{fmtEntry(r.amount, r.entry.unit, m)}{r.override ? ' · changed today' : ''}</span>
               </div>
-              <MacroLine {...m} />
+              <span className="entry-kcal">{kcal(m.calories)} kcal <span className="chev">›</span></span>
             </button>
           );
         })}
@@ -90,17 +98,17 @@ export function Diary(props: { date: string; setDate: (d: string) => void }) {
           const f = foods.get(r.foodId);
           if (!f) return null;
           return (
-            <button key={r.id} className="item recurring skipped" onClick={() => setUndoSkip(r.id)}>
-              <div className="item-main">
-                <span className="item-name">↻ {f.name}</span>
-                <span className="item-sub">skipped for this day</span>
+            <button key={r.id} className="card entry skipped" onClick={() => setUndoSkip(r.id)}>
+              <div className="entry-main">
+                <span className="entry-name"><Icon name="repeat" size={16} className="inline-icon" /> {f.name}</span>
+                <span className="entry-sub">skipped for this day · tap to bring back</span>
               </div>
             </button>
           );
         })}
       </div>
 
-      <button className="fab" onClick={() => setAdding(true)} aria-label="Add food">+</button>
+      <button className="fab" onClick={() => setAdding(true)} aria-label="Add food"><Icon name="plus" size={30} /></button>
 
       {adding && <AddFlow date={date} onClose={() => setAdding(false)} />}
       {editing && (
@@ -124,49 +132,58 @@ export function Diary(props: { date: string; setDate: (d: string) => void }) {
   );
 }
 
-function Summary(props: { totals: Macros; goals: { calories: number; protein: number; carbs: number; fat: number; fiber: number } }) {
+const HEADER_DATE = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** "FRI, NOV 27, 2026", as in the old app. */
+function headerDate(date: string): string {
+  return HEADER_DATE.format(new Date(`${date}T00:00:00Z`)).toUpperCase();
+}
+
+type Goals = { calories: number; protein: number; carbs: number; fat: number; fiber: number };
+
+function Summary(props: { totals: Macros; goals: Goals }) {
   const { totals: t, goals: g } = props;
-  const left = g.calories - t.calories;
+  const ratio = g.calories > 0 ? t.calories / g.calories : 0;
+  const left = Math.round(g.calories) - Math.round(t.calories);
+  const color = ratioColor(ratio);
+  const macros = ([
+    ['Protein', t.protein, g.protein, true],
+    ['Carbs', t.carbs, g.carbs, false],
+    ['Fat', t.fat, g.fat, false],
+    ['Fiber', t.fiber, g.fiber, false],
+  ] as const).filter(([, , goal]) => goal > 0);
   return (
-    <div className="card summary">
-      <div className="summary-top">
-        <div>
-          <div className="big">{kcal(t.calories)}</div>
-          <div className="muted">of {kcal(g.calories)} kcal</div>
+    <>
+      <div className="card hero">
+        <h3 className="label">Calories</h3>
+        <div className="hero-num">{Math.round(t.calories)}</div>
+        <div className="hero-sub">
+          <span style={{ color }}>{left >= 0 ? `${left} remaining` : `${-left} over`}</span>
+          <span className="muted">/ {Math.round(g.calories)} kcal goal</span>
         </div>
-        <div className={`left ${left < 0 ? 'over' : ''}`}>
-          <div className="big">{kcal(Math.abs(left))}</div>
-          <div className="muted">{left < 0 ? 'over' : 'left'}</div>
+        <Bar ratio={ratio} color={color} />
+      </div>
+      {macros.length > 0 && (
+        <div className="card macros">
+          {macros.map(([label, value, goal, protein]) => (
+            <div key={label} className="macro">
+              <div className="macro-head">
+                <span className="label">{label}</span>
+                <span>{Math.round(value)}g / {Math.round(goal)}g</span>
+              </div>
+              <Bar ratio={value / goal} color={ratioColor(value / goal, protein)} />
+            </div>
+          ))}
         </div>
-      </div>
-      <Bar value={t.calories} goal={g.calories} />
-      <div className="macros">
-        <MacroBar label="Protein" value={t.protein} goal={g.protein} />
-        <MacroBar label="Carbs" value={t.carbs} goal={g.carbs} />
-        <MacroBar label="Fat" value={t.fat} goal={g.fat} />
-        <MacroBar label="Fiber" value={t.fiber} goal={g.fiber} />
-      </div>
-    </div>
+      )}
+    </>
   );
 }
 
-function Bar(props: { value: number; goal: number }) {
-  const pct = props.goal > 0 ? Math.min(100, (props.value / props.goal) * 100) : 0;
+function Bar(props: { ratio: number; color: string }) {
   return (
     <div className="bar">
-      <div className={`bar-fill ${props.goal > 0 && props.value > props.goal ? 'over' : ''}`} style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
-function MacroBar(props: { label: string; value: number; goal: number }) {
-  return (
-    <div className="macro">
-      <div className="macro-head">
-        <span>{props.label}</span>
-        <span>{grams(props.value)}{props.goal > 0 ? ` / ${props.goal}g` : ''}</span>
-      </div>
-      {props.goal > 0 && <Bar value={props.value} goal={props.goal} />}
+      <div className="bar-fill" style={{ width: `${Math.min(100, Math.max(0, props.ratio * 100))}%`, background: props.color }} />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { Food } from '../../core/types.ts';
 import { longDate } from '../util.ts';
 import { FoodForm } from './FoodForm.tsx';
-import { FoodList, SearchBar, useFoodSearch, type Sort } from './FoodPicker.tsx';
+import { FoodList, SearchBar, useFoodSearch } from './FoodPicker.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import { Scanner } from './Scanner.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -18,8 +18,7 @@ type Step =
 export function AddFlow(props: { date: string; onClose: () => void }) {
   const [step, setStep] = useState<Step>({ kind: 'search' });
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('recent');
-  const foods = useFoodSearch(query, sort);
+  const foods = useFoodSearch(query, 'recent');
 
   if (step.kind === 'amount') {
     return <ItemSheet foodId={step.foodId} date={props.date} onClose={() => setStep({ kind: 'search' })} onAdded={props.onClose} />;
@@ -52,7 +51,7 @@ export function AddFlow(props: { date: string; onClose: () => void }) {
         <button className="ghost" onClick={() => setStep({ kind: 'new' })}>＋ New food</button>
         <button className="ghost" disabled title="Comes with the Claude step">✦ AI (soon)</button>
       </div>
-      <SearchBar query={query} setQuery={setQuery} sort={sort} setSort={setSort} autoFocus />
+      <SearchBar query={query} setQuery={setQuery} autoFocus />
       <FoodList foods={foods} onPick={(f) => setStep({ kind: 'amount', foodId: f.id })} />
     </Sheet>
   );

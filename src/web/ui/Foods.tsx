@@ -1,4 +1,4 @@
-// The food database: search, edit, delete, add foods and recipes.
+// The food database: recently used first, search, edit, delete, add foods and recipes.
 
 import { useState } from 'react';
 import { deleteFood, localToday } from '../../core/ops.ts';
@@ -7,7 +7,8 @@ import type { WithId } from '../../core/macros.ts';
 import { store } from '../store.ts';
 import { useStore } from '../util.ts';
 import { FoodForm } from './FoodForm.tsx';
-import { FoodList, SearchBar, useFoodSearch, type Sort } from './FoodPicker.tsx';
+import { FoodList, SearchBar, useFoodSearch } from './FoodPicker.tsx';
+import { Icon } from './icons.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import { RecipeEditor } from './RecipeEditor.tsx';
 import { Confirm, Menu } from './Sheet.tsx';
@@ -23,20 +24,17 @@ type Open =
 export function Foods() {
   const s = useStore();
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('az');
   const [open, setOpen] = useState<Open | null>(null);
-  const foods = useFoodSearch(query, sort);
+  const foods = useFoodSearch(query, 'recent');
   const close = () => setOpen(null);
 
   return (
     <div className="screen">
-      <div className="row wrap">
-        <button onClick={() => setOpen({ kind: 'newFood' })}>＋ Food</button>
-        <button onClick={() => setOpen({ kind: 'newRecipe' })}>＋ Recipe</button>
-        <span className="muted push">{foods.length} foods</span>
-      </div>
-      <SearchBar query={query} setQuery={setQuery} sort={sort} setSort={setSort} />
+      <SearchBar query={query} setQuery={setQuery} />
       <FoodList foods={foods} onPick={(food) => setOpen({ kind: 'menu', food })} />
+
+      <button className="fab small" onClick={() => setOpen({ kind: 'newRecipe' })} aria-label="New recipe"><Icon name="utensils" size={26} /></button>
+      <button className="fab" onClick={() => setOpen({ kind: 'newFood' })} aria-label="New food"><Icon name="plus" size={30} /></button>
 
       {open?.kind === 'menu' && (
         <Menu title={open.food.name} onClose={close} items={[

@@ -1,11 +1,12 @@
-// Search the food database: recently used first, or A–Z. Used to add to the diary, to pick a
+// Search the food database, recently used first (as in the old app). Used to add to the diary, to pick a
 // recipe ingredient, and as the Foods tab.
 
 import { useMemo, useState } from 'react';
 import { lastUsed } from '../../core/ops.ts';
 import type { Food } from '../../core/types.ts';
 import type { WithId } from '../../core/macros.ts';
-import { kcal, num, useStore } from '../util.ts';
+import { num, useStore } from '../util.ts';
+import { Icon } from './icons.tsx';
 
 export type Sort = 'recent' | 'az';
 
@@ -28,19 +29,25 @@ export function useFoodSearch(query: string, sort: Sort, opts: { includeRecipes?
   }, [v, query, sort, opts.includeRecipes]);
 }
 
+const TAG: Record<Food['source'], string> = { manual: 'MANUAL', barcode: 'BARCODE', ai: 'AI', import: '', recipe: 'RECIPE' };
+
+/** Food cards as in the old app: name and source, "brand · per X unit", and the macros. */
 export function FoodList(props: { foods: WithId<Food>[]; onPick: (f: WithId<Food>) => void; limit?: number }) {
   const [shown, setShown] = useState(props.limit ?? 60);
   const list = props.foods.slice(0, shown);
   return (
-    <div className="list">
+    <div className="cards">
       {props.foods.length === 0 && <p className="empty">No foods match.</p>}
       {list.map((f) => (
-        <button key={f.id} className="item" onClick={() => props.onPick(f)}>
-          <div className="item-main">
-            <span className="item-name">{f.source === 'recipe' ? '🍲 ' : ''}{f.name}</span>
-            <span className="item-sub">{f.brand ? `${f.brand} · ` : ''}per {num(f.baseAmount)} {f.unit}</span>
+        <button key={f.id} className="card food" onClick={() => props.onPick(f)}>
+          <div className="food-top">
+            <span className="entry-name">{f.name}</span>
+            <span className="tag">{TAG[f.source]}</span>
           </div>
-          <span className="macro-line"><b>{kcal(f.calories)}</b> kcal</span>
+          <span className="entry-sub">{f.brand ? `${f.brand} · ` : ''}per {num(f.baseAmount)} {f.unit}</span>
+          <span className="entry-sub">
+            Cal {Math.round(f.calories)} · P {Math.round(f.protein)}g · C {Math.round(f.carbs)}g · F {Math.round(f.fat)}g
+          </span>
         </button>
       ))}
       {props.foods.length > shown && (
@@ -50,14 +57,11 @@ export function FoodList(props: { foods: WithId<Food>[]; onPick: (f: WithId<Food
   );
 }
 
-export function SearchBar(props: { query: string; setQuery: (q: string) => void; sort: Sort; setSort: (s: Sort) => void; autoFocus?: boolean }) {
+export function SearchBar(props: { query: string; setQuery: (q: string) => void; autoFocus?: boolean }) {
   return (
-    <div className="search">
-      <input type="search" placeholder="Search foods" autoFocus={props.autoFocus} value={props.query} onChange={(e) => props.setQuery(e.target.value)} />
-      <div className="seg">
-        <button className={props.sort === 'recent' ? 'on' : ''} onClick={() => props.setSort('recent')}>Recent</button>
-        <button className={props.sort === 'az' ? 'on' : ''} onClick={() => props.setSort('az')}>A–Z</button>
-      </div>
-    </div>
+    <label className="search">
+      <Icon name="search" size={26} />
+      <input type="search" placeholder="Search foods..." autoFocus={props.autoFocus} value={props.query} onChange={(e) => props.setQuery(e.target.value)} />
+    </label>
   );
 }

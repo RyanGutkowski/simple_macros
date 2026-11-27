@@ -5,16 +5,17 @@ import { isSyncing, onSyncState, OFFLINE, UNREACHABLE } from './sync.ts';
 import { useStore } from './util.ts';
 import { Diary } from './ui/Diary.tsx';
 import { Foods } from './ui/Foods.tsx';
+import { Icon, type IconName } from './ui/icons.tsx';
 import { Pair } from './ui/Pair.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { Weight } from './ui/Weight.tsx';
 
 type Tab = 'diary' | 'foods' | 'weight' | 'settings';
-const TABS: [Tab, string, string][] = [
-  ['diary', 'Diary', '◷'],
-  ['foods', 'Foods', '☰'],
-  ['weight', 'Weight', '↗'],
-  ['settings', 'Settings', '⚙'],
+const TABS: [Tab, string, IconName][] = [
+  ['diary', 'Diary', 'home'],
+  ['foods', 'Foods', 'food'],
+  ['weight', 'Weight', 'chart'],
+  ['settings', 'Settings', 'gear'],
 ];
 
 export function App() {
@@ -38,10 +39,7 @@ export function App() {
 
   return (
     <div className="app">
-      <header>
-        <h1>{TABS.find((t) => t[0] === tab)![1]}</h1>
-        <SyncDot onClick={() => setTab('settings')} />
-      </header>
+      <SyncBadge onClick={() => setTab('settings')} />
       <main>
         {tab === 'diary' && <Diary date={date} setDate={setDate} />}
         {tab === 'foods' && <Foods />}
@@ -50,9 +48,9 @@ export function App() {
       </main>
       <nav>
         {TABS.map(([id, label, icon]) => (
-          <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-            <span className="nav-icon">{icon}</span>
-            <span>{label}</span>
+          <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} aria-label={label}>
+            <Icon name={icon} size={28} />
+            {tab === id && <span>{label}</span>}
           </button>
         ))}
       </nav>
@@ -60,20 +58,21 @@ export function App() {
   );
 }
 
-function SyncDot(props: { onClick: () => void }) {
+/** Shown only when something isn't synced: changes waiting, offline, or a problem. */
+function SyncBadge(props: { onClick: () => void }) {
   useStore();
   const [syncing, setSyncing] = useState(isSyncing());
   useEffect(() => onSyncState(() => setSyncing(isSyncing())), []);
   const pending = store.outbox.size;
   const err = store.meta.lastError;
   const away = err === OFFLINE || err === UNREACHABLE;
-  const state = syncing ? 'busy' : err && !away ? 'error' : away ? 'offline' : pending ? 'pending' : 'ok';
+  const state = err && !away ? 'error' : away ? 'offline' : pending ? 'pending' : 'ok';
+  if (state === 'ok' && !syncing) return null;
+  if (state === 'ok') return null;
   const label = {
-    busy: 'Syncing',
     offline: pending ? `Offline · ${pending} to send` : 'Offline',
     error: 'Sync problem',
     pending: `${pending} to send`,
-    ok: 'Synced',
   }[state];
   return (
     <button className={`sync ${state}`} onClick={props.onClick} title={err ?? label}>

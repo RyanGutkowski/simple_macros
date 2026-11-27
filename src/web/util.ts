@@ -70,3 +70,20 @@ export function parseNonNegative(text: string): number | null {
   const v = Number(text.replace(',', '.'));
   return Number.isFinite(v) && v >= 0 ? v : null;
 }
+
+/**
+ * The old app's progress colors (ColorUtil): green at the goal, fading to red 25% away from it in
+ * either direction. Protein only turns red when under its goal.
+ */
+export function ratioColor(ratio: number, protein = false): string {
+  const t = protein && ratio >= 1 ? 0 : Math.min(Math.abs(ratio - 1) / 0.25, 1);
+  return hsv((1 - t) * 120, 0.8, 0.85);
+}
+
+function hsv(h: number, s: number, v: number): string {
+  const f = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return `rgb(${f(5)}, ${f(3)}, ${f(1)})`;
+}
