@@ -202,7 +202,7 @@ function Chart(props: { weights: Point[]; calories: Point[]; ma: number; from: s
   const [hover, setHover] = useState<string | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const both = props.weights.length > 0 && props.calories.length > 0;
-  const H = 300, T = 12, B = 26, L = 54, R = both ? 58 : 14;
+  const H = 180, T = 8, B = 20, L = 40, R = both ? 42 : 8;
 
   const w = props.ma ? movingAverage(props.weights, props.ma) : props.weights;
   const c = props.ma ? movingAverage(props.calories, props.ma) : props.calories;
@@ -211,15 +211,15 @@ function Chart(props: { weights: Point[]; calories: Point[]; ma: number; from: s
   const scale = (pts: Point[], pad: number) => {
     const vals = pts.map((p) => p.value);
     const lo = Math.min(...vals), hi = Math.max(...vals);
-    const p = Math.max((hi - lo) * 0.06, pad);
+    const p = Math.max((hi - lo) * 0.03, pad);
     return [lo - p, hi + p] as const;
   };
-  const [wlo, whi] = w.length ? scale(w, 0.5) : [0, 1];
-  const [clo, chi] = c.length ? scale(c, 25) : [0, 1];
+  const [wlo, whi] = w.length ? scale(w, 0.1) : [0, 1];
+  const [clo, chi] = c.length ? scale(c, 10) : [0, 1];
   const yw = (val: number) => T + (1 - (val - wlo) / (whi - wlo)) * (H - T - B);
   const yc = (val: number) => T + (1 - (val - clo) / (chi - clo)) * (H - T - B);
   // Calories alone use the left axis.
-  const leftTicks = w.length ? niceTicks(wlo, whi, 6) : c.length ? niceTicks(clo, chi, 7) : [];
+  const leftTicks = w.length ? niceTicks(wlo, whi, 5) : c.length ? niceTicks(clo, chi, 7) : [];
   const leftY = w.length ? yw : yc;
   const rightTicks = both ? niceTicks(clo, chi, 8) : [];
   const days = (t1 - t0) / 86_400_000;
@@ -254,13 +254,13 @@ function Chart(props: { weights: Point[]; calories: Point[]; ma: number; from: s
             {leftTicks.map((t) => (
               <g key={`l${t}`}>
                 <line x1={L} x2={W - R} y1={leftY(t)} y2={leftY(t)} className="grid" />
-                <text x={L - 8} y={leftY(t) + 4} textAnchor="end" className={w.length ? 'axis-w' : 'axis-c'}>
+                <text x={L - 5} y={leftY(t) + 3} textAnchor="end" className={w.length ? 'axis-w' : 'axis-c'}>
                   {w.length ? t.toFixed(1) : kcal(t)}
                 </text>
               </g>
             ))}
             {rightTicks.map((t) => (
-              <text key={`r${t}`} x={W - R + 8} y={yc(t) + 4} className="axis-c">{kcal(t)}</text>
+              <text key={`r${t}`} x={W - R + 5} y={yc(t) + 3} className="axis-c">{kcal(t)}</text>
             ))}
             <line x1={L} x2={L} y1={T} y2={H - B} className="axis-line" />
             {both && <line x1={W - R} x2={W - R} y1={T} y2={H - B} className="axis-line c" />}
@@ -275,7 +275,7 @@ function Chart(props: { weights: Point[]; calories: Point[]; ma: number; from: s
               </g>
             ))}
             {days >= 3 && xTicks.map((d) => (
-              <text key={d} x={x(d)} y={H - 6} textAnchor="middle" className="axis">{MONTH_DAY.format(new Date(`${d}T00:00:00Z`))}</text>
+              <text key={d} x={x(d)} y={H - 5} textAnchor="middle" className="axis">{MONTH_DAY.format(new Date(`${d}T00:00:00Z`))}</text>
             ))}
             {hover && <line x1={x(hover)} x2={x(hover)} y1={T} y2={H - B} className="cursor" />}
           </svg>

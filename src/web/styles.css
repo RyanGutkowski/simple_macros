@@ -262,14 +262,14 @@ button.danger-text { color: var(--red); }
 .chip.on { color: var(--text); border-color: var(--green-ma); background: #15241a; }
 .slider-panel { display: flex; align-items: center; gap: 12px; padding: 10px 16px; }
 .slider-panel input { flex: 1; accent-color: var(--green); padding: 0; border: 0; background: none; }
-.chart { position: relative; margin-top: 6px; }
+.chart { position: relative; margin: 6px -10px 0; }
 .chart svg { display: block; touch-action: pan-y; }
 .chart .grid { stroke: #222; stroke-width: 1; }
 .chart .axis-line { stroke: #333; stroke-width: 1; }
 .chart .axis-line.c { stroke: #b35f00; }
-.chart .axis { fill: #8a8a8a; font-size: 12px; }
-.chart .axis-w { fill: var(--green); font-size: 12px; }
-.chart .axis-c { fill: var(--orange); font-size: 12px; }
+.chart .axis { fill: #8a8a8a; font-size: 10px; }
+.chart .axis-w { fill: var(--green); font-size: 10px; }
+.chart .axis-c { fill: var(--orange); font-size: 10px; }
 .chart .line-w { fill: none; stroke: var(--green); stroke-width: 2; }
 .chart .fill-w { fill: var(--green-dim); opacity: 0.5; }
 .chart .line-w-ma { fill: none; stroke: var(--green-ma); stroke-width: 2; }
@@ -279,8 +279,8 @@ button.danger-text { color: var(--red); }
 .chart .dot-w, .chart .dot-w-ma { fill: var(--green); }
 .chart .dot-c, .chart .dot-c-ma { fill: var(--orange); }
 .chart .cursor { stroke: #666; stroke-width: 1; }
-.legend { display: flex; justify-content: center; gap: 16px; color: #9a9a9a; font-size: 14px; margin-top: 2px; }
-.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+.legend { display: flex; justify-content: center; gap: 12px; color: #9a9a9a; font-size: 12px; margin-top: 0; }
+.legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 4px; }
 .sw-w { background: var(--green); }
 .sw-w-ma { background: var(--green-ma); }
 .sw-c { background: var(--orange); }
