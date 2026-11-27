@@ -20,7 +20,7 @@ import { TABLES, type Row } from '../core/types.ts';
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
-    data: { type: 'string', default: 'data' },
+    data: { type: 'string', default: process.env.MACROS_DATA ?? 'data' },
     port: { type: 'string', default: '8770' },
     web: { type: 'string' },
     'dry-run': { type: 'boolean', default: false },

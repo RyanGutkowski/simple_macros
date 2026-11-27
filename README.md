@@ -2,7 +2,8 @@
 
 Macro and weight tracking: an offline-first PWA, with a sync server on laptop-server. It replaces the
 Android app in `AndroidStudioProjects\SimpleMacroTracking`, whose data comes over through that app's
-**Export All Data (JSON)** file. The plan is in [docs/plan.md](docs/plan.md).
+**Export All Data (JSON)** file. The plan is in [docs/plan.md](docs/plan.md); how it runs on the server is in
+[docs/deployment.md](docs/deployment.md).
 
 ## Layout
 

@@ -1,0 +1,31 @@
+# Macros on laptop-server (/srv/services/macros). Deployed by deploy/auto-deploy.sh from main, which
+# puts the commit's source in ./src and its version in ./.env (docs/deployment.md).
+#
+# Devices open https://laptop-server.tail3adf5e.ts.net:9443 (tailscale serve on the host, 9443 ->
+# 127.0.0.1:8775). The port is published on localhost only, so that's the only way in.
+services:
+  macros:
+    build:
+      context: ./src
+      dockerfile: deploy/Dockerfile
+      args:
+        MACROS_UI: ${MACROS_UI:-dev}
+    image: macros:local
+    container_name: macros
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:8775:8775
+    volumes:
+      # macros.db: every record, paired devices, pairing codes.
+      - ./data:/data
+    environment:
+      TZ: America/New_York
+      MACROS_COMMIT: ${MACROS_COMMIT:-}
+      MACROS_SUBJECT: ${MACROS_SUBJECT:-}
+      MACROS_DEPLOYED_AT: ${MACROS_DEPLOYED_AT:-}
+      MACROS_UI: ${MACROS_UI:-dev}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
