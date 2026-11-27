@@ -52,7 +52,7 @@ function fixture(): LegacyExport {
     databaseVersion: 4,
     counts: Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.rows.length])),
     settings: {
-      calorieGoal: 2400, proteinGoal: 156, carbsGoal: 0, fatGoal: 0, fiberGoal: 38, preferredWeightUnit: 'LB',
+      calorieGoal: 2100, proteinGoal: 140, carbsGoal: 0, fatGoal: 0, fiberGoal: 30, preferredWeightUnit: 'LB',
       graphShowWeight: true, graphShowCalories: true, graphShowMovingAverage: true, graphMovingAverageDays: 8,
       graphTimeRange: 'Y1', aiProviders: [{ id: 'x', type: 'GEMINI', model: '', enabled: true, hasApiKey: true }],
     },
@@ -77,7 +77,7 @@ test('converts every table, and every record passes validation', () => {
     .find((o) => o.date === '2026-11-03')!;
   assert.equal(dup.amount, 45);
   const settings = rows.find((r) => r.table === 'settings')!.data as Settings;
-  assert.equal(settings.goals.protein, 156);
+  assert.equal(settings.goals.protein, 140);
   assert.equal(settings.graph.timeRange, 'Y1');
   assert.equal(settings.aiModel, 'haiku');
   assert.ok(!JSON.stringify(rows).includes('GEMINI'), 'old AI providers are not carried over');
