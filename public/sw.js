@@ -2,8 +2,8 @@
 // as soon as there's a connection, falling back to the kept copy offline. Built files under
 // /assets have hashed names, so they never change and are served from the cache once fetched.
 // /api is never cached: data goes through the app's own local database and sync.
-const CACHE = 'macros-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'macros-v2';
+const SHELL = ['/', '/manifest.webmanifest', '/favicon.png', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
