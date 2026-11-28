@@ -6,7 +6,7 @@ import { checkRow } from '../core/validate.ts';
 import type { Row } from '../core/types.ts';
 import type { Store } from './store.ts';
 import { lookupOpenFoodFacts, type BarcodeLookup } from './barcode.ts';
-import { AI_MODELS, estimate, runClaude, type ClaudeRunner } from './ai.ts';
+import { AI_MODELS, PHOTO_TYPES, estimate, runClaude, type ClaudeRunner, type MealPhoto } from './ai.ts';
 import type { AiModel, DiaryEntry, Food } from '../core/types.ts';
 
 export interface AppOptions {
@@ -91,21 +91,31 @@ export function createApp(store: Store, opts: AppOptions = {}): Hono<Env> {
   });
 
   /**
-   * AI entry: { text, model } -> { items, note, model }. Items aren't saved; the app shows them for
-   * review. At most two estimates run at once.
+   * AI entry: { text, model, photo? } -> { items, note, model }. `photo` is { mediaType, data } with
+   * base64 data (the app shrinks it first); with a photo the text is optional. Items aren't saved;
+   * the app shows them for review. At most two estimates run at once.
    */
   let running = 0;
   app.post('/api/ai/estimate', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; model?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; model?: unknown; photo?: unknown };
     const text = typeof body.text === 'string' ? body.text.trim() : '';
-    if (!text || text.length > 2000) return c.json({ error: 'Describe what you ate (up to 2000 characters).' }, 400);
+    let photo: MealPhoto | undefined;
+    if (body.photo != null) {
+      const p = body.photo as { mediaType?: unknown; data?: unknown };
+      if (!PHOTO_TYPES.includes(p.mediaType as MealPhoto['mediaType']) || typeof p.data !== 'string' || !/^[A-Za-z0-9+/]+=*$/.test(p.data)) {
+        return c.json({ error: 'That photo is not a JPEG, PNG or WebP image.' }, 400);
+      }
+      if (p.data.length > 7_000_000) return c.json({ error: 'That photo is too big (5 MB at most).' }, 413);
+      photo = { mediaType: p.mediaType as MealPhoto['mediaType'], data: p.data };
+    }
+    if ((!text && !photo) || text.length > 2000) return c.json({ error: 'Describe what you ate (up to 2000 characters), or add a photo.' }, 400);
     const model = AI_MODELS.includes(body.model as AiModel) ? (body.model as AiModel) : 'haiku';
     if (running >= 2) return c.json({ error: 'Two estimates are already running; try again in a moment.' }, 429);
     running++;
     try {
       const foods = store.all('foods').map((r) => ({ ...(r.data as Food), id: r.id }));
       const diary = store.all('diary').map((r) => r.data as DiaryEntry);
-      return c.json(await estimate(text, model, foods, diary, opts.runClaude ?? runClaude));
+      return c.json(await estimate(text, model, foods, diary, opts.runClaude ?? runClaude, photo));
     } catch (e) {
       return c.json({ error: (e as Error).message }, 502);
     } finally {

@@ -20,7 +20,7 @@ Android app in `AndroidStudioProjects\SimpleMacroTracking`, whose data comes ove
 ## Offline
 
 The app reads and writes only its local copy, so everything works without a connection except
-looking up a barcode that isn't in your foods yet (and, later, AI entry). Changes wait in the outbox
+looking up a barcode that isn't in your foods yet and AI entries. Changes wait in the outbox
 and go out when the server is reachable; the badge at the top shows what's waiting. Each device
 pairs once with a one-time code (`pairing-code` on the server).
 

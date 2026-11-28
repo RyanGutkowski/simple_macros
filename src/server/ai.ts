@@ -1,4 +1,5 @@
-// AI entries: Claude turns "2 scrambled eggs with butter and toast" into diary items. Runs
+// AI entries: Claude turns "2 scrambled eggs with butter and toast", or a photo of the meal (with
+// optional words), into diary items. Runs
 // `claude -p` (Claude Code, headless) with the Claude subscription's long-lived token
 // (CLAUDE_CODE_OAUTH_TOKEN, from `claude setup-token`), no tools, and a JSON schema for the answer.
 //
@@ -69,7 +70,17 @@ a sensible amount: grams for most foods, or a natural unit such as "slice" or "e
 When several saved foods could fit (for example two kinds of milk), pick the one they eat most often,
 unless the description says otherwise.
 Calories and macros are for the amount eaten, rounded to one decimal. If the description gives no
-amount, assume a typical single serving. Put any assumption in note, in one short sentence.`;
+amount, assume a typical single serving. Put any assumption in note, in one short sentence.
+When there is a photo, find each food in it and estimate the amount from what you see (plate size,
+utensils, packaging), and use the words, if any, for what the photo can't show. If the photo shows a
+nutrition label or a package, use its numbers and serving size.`;
+
+/** A photo of the meal, base64. */
+export interface MealPhoto {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp';
+  data: string;
+}
+export const PHOTO_TYPES: MealPhoto['mediaType'][] = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** Saved foods worth showing Claude: ones sharing words with the description, then recent ones. */
 export function candidateFoods(text: string, foods: WithId<Food>[], diary: DiaryEntry[], max = 40): WithId<Food>[] {
@@ -97,7 +108,7 @@ export function candidateFoods(text: string, foods: WithId<Food>[], diary: Diary
   return picked;
 }
 
-export function buildPrompt(text: string, foods: WithId<Food>[], diary: DiaryEntry[] = []): string {
+export function buildPrompt(text: string, foods: WithId<Food>[], diary: DiaryEntry[] = [], photo = false): string {
   const times = new Map<string, number>();
   for (const e of diary) times.set(e.foodId, (times.get(e.foodId) ?? 0) + 1);
   const used = lastUsed(diary);
@@ -105,7 +116,10 @@ export function buildPrompt(text: string, foods: WithId<Food>[], diary: DiaryEnt
     `- id ${f.id}: ${f.name}${f.brand ? ` (${f.brand})` : ''}, per ${f.baseAmount} ${f.unit}: ` +
     `${f.calories} kcal, P ${f.protein} g, C ${f.carbs} g, F ${f.fat} g, fiber ${f.fiber} g` +
     (times.get(f.id) ? `; eaten ${times.get(f.id)} times, last ${used.get(f.id)}` : '; never eaten')).join('\n');
-  return `What I ate: ${text.trim()}\n\nMy saved foods that may match:\n${list || '(none)'}`;
+  const what = photo
+    ? `What I ate is in the photo.${text.trim() ? ` More about it: ${text.trim()}` : ''}`
+    : `What I ate: ${text.trim()}`;
+  return `${what}\n\nMy saved foods that may match:\n${list || '(none)'}`;
 }
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : null);
@@ -139,14 +153,18 @@ export function cleanEstimate(raw: unknown, foods: Map<string, Food>, model: AiM
   return { items, note: typeof r.note === 'string' ? r.note.slice(0, 300) : '', model };
 }
 
-export type ClaudeRunner = (model: AiModel, system: string, prompt: string, schema: object) => Promise<unknown>;
+export type ClaudeRunner = (model: AiModel, system: string, prompt: string, schema: object, photo?: MealPhoto) => Promise<unknown>;
 
-/** Runs `claude -p` and returns its structured output. */
-export const runClaude: ClaudeRunner = (model, system, prompt, schema) =>
+/**
+ * Runs `claude -p` and returns its structured output. The prompt goes in as a stream-json user
+ * message, so a photo can go with it as an image block.
+ */
+export const runClaude: ClaudeRunner = (model, system, prompt, schema, photo) =>
   new Promise((resolve, reject) => {
     const bin = process.env.CLAUDE_BIN ?? 'claude';
     const child = spawn(bin, [
-      '-p', '--model', model, '--output-format', 'json', '--json-schema', JSON.stringify(schema),
+      '-p', '--model', model, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+      '--json-schema', JSON.stringify(schema),
       '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--system-prompt', system,
     ], { stdio: ['pipe', 'pipe', 'pipe'], env: process.env });
     let out = '';
@@ -157,14 +175,24 @@ export const runClaude: ClaudeRunner = (model, system, prompt, schema) =>
     child.on('error', (e) => { clearTimeout(timer); reject(new Error(`Claude isn't available on the server (${e.message})`)); });
     child.on('close', (code) => {
       clearTimeout(timer);
+      // stream-json prints one JSON object per line; the answer is the last, of type "result".
       let res: { is_error?: boolean; result?: string; structured_output?: unknown } | undefined;
-      try { res = JSON.parse(out); } catch { /* handled below */ }
+      for (const line of out.trim().split('\n').reverse()) {
+        try {
+          const o = JSON.parse(line);
+          if (o?.type === 'result') { res = o; break; }
+        } catch { /* not JSON */ }
+      }
       if (res && !res.is_error && res.structured_output) return resolve(res.structured_output);
-      const why = (res?.result ?? err ?? out).toString().trim().split('\n').slice(-1)[0] || `exit ${code}`;
+      const why = (res?.result || err || out).toString().trim().split('\n').slice(-1)[0] || `exit ${code}`;
       if (/log ?in|auth|token|401|unauthori/i.test(why)) return reject(new Error(`Claude isn't signed in on the server (${why})`));
       reject(new Error(`Claude failed: ${why.slice(0, 200)}`));
     });
-    child.stdin.end(prompt);
+    const content = [
+      ...(photo ? [{ type: 'image', source: { type: 'base64', media_type: photo.mediaType, data: photo.data } }] : []),
+      { type: 'text', text: prompt },
+    ];
+    child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n');
   });
 
 export async function estimate(
@@ -173,8 +201,9 @@ export async function estimate(
   foods: WithId<Food>[],
   diary: DiaryEntry[],
   run: ClaudeRunner = runClaude,
+  photo?: MealPhoto,
 ): Promise<Estimate> {
   const candidates = candidateFoods(text, foods, diary);
-  const raw = await run(model, SYSTEM, buildPrompt(text, candidates, diary), SCHEMA);
+  const raw = await run(model, SYSTEM, buildPrompt(text, candidates, diary, !!photo), SCHEMA, photo);
   return cleanEstimate(raw, new Map(foods.map((f) => [f.id, f])), model);
 }

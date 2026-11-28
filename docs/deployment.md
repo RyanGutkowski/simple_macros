@@ -47,7 +47,9 @@ docker exec macros macros backup /data/y.db   # consistent copy (the snapshot us
 ## Claude (AI entries)
 
 `POST /api/ai/estimate` runs `claude -p` (Claude Code, installed in the image) with the model the
-app asks for (`haiku`, `sonnet`, `opus`), no tools, and a JSON schema for the answer. It signs in
+app asks for (`haiku`, `sonnet`, `opus`), no tools, and a JSON schema for the answer. The request
+goes in as a stream-json message, so a meal photo (shrunk to 1568 px JPEG on the phone) can go
+with it as an image block; the answer is the last line of the stream-json output. It signs in
 with the Claude subscription's long-lived token: `CLAUDE_CODE_OAUTH_TOKEN` in `/etc/claude-token.env`
 on the server (root:alex 640), which `docker-compose.yml` loads if it exists. The token comes from
 `claude setup-token` and lasts about a year; `/srv/README.md` ("Claude token") says how to renew it.

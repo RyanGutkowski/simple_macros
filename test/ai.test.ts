@@ -72,3 +72,29 @@ test('estimate passes the candidates to Claude', async () => {
   assert.match(prompt, /Sourdough toast/);
   assert.doesNotMatch(prompt, /import/);
 });
+
+test('a photo goes to Claude with optional words, and bad photos are refused', async () => {
+  const store = new Store(':memory:');
+  const token = store.addClient('phone');
+  let seen: { prompt: string; photo?: { mediaType: string; data: string } } | null = null;
+  const app = createApp(store, {
+    runClaude: async (_m, _s, prompt, _schema, photo) => {
+      seen = { prompt, photo };
+      return { note: '', items: [{ name: 'Pizza', foodId: '', amount: 120, unit: 'g', calories: 300, protein: 12, carbs: 35, fat: 12, fiber: 2 }] };
+    },
+  });
+  const post = (body: unknown) => app.request('/api/ai/estimate', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+  });
+  const photo = { mediaType: 'image/jpeg', data: 'aGVsbG8=' };
+  assert.equal((await post({ photo })).status, 200, 'no words needed with a photo');
+  assert.deepEqual(seen!.photo, photo);
+  assert.match(seen!.prompt, /^What I ate is in the photo\.\n/);
+  await post({ photo, text: 'two slices' });
+  assert.match(seen!.prompt, /^What I ate is in the photo\. More about it: two slices/);
+  assert.equal((await post({ photo: { mediaType: 'image/gif', data: 'aGVsbG8=' } })).status, 400);
+  assert.equal((await post({ photo: { mediaType: 'image/jpeg', data: 'not base64!' } })).status, 400);
+  assert.equal((await post({ photo: { mediaType: 'image/jpeg', data: 'A'.repeat(7_000_004) } })).status, 413);
+  await post({ text: 'an apple' });
+  assert.equal(seen!.photo, undefined);
+});

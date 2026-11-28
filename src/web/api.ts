@@ -72,11 +72,35 @@ export interface EstimateItem {
   fiber: number;
 }
 
-/** Claude's breakdown of a described meal (not saved). */
-export async function estimateMeal(text: string, model: string): Promise<{ items: EstimateItem[]; note: string; model: string }> {
+/** A photo for Claude: base64 JPEG. */
+export interface MealPhoto {
+  mediaType: 'image/jpeg';
+  data: string;
+}
+
+/**
+ * Shrinks a photo from the camera or gallery to at most 1568 px on its long side (as large as Claude
+ * looks at) as JPEG, so a 12 MP phone photo goes up as a few hundred KB. Keeps the photo's rotation.
+ */
+export async function shrinkPhoto(file: Blob, max = 1568): Promise<{ photo: MealPhoto; url: string }> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => {
+    throw new Error("Couldn't read that picture. Try a JPEG or PNG photo.");
+  });
+  const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * k);
+  canvas.height = Math.round(bitmap.height * k);
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const url = canvas.toDataURL('image/jpeg', 0.85);
+  return { photo: { mediaType: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) }, url };
+}
+
+/** Claude's breakdown of a described or photographed meal (not saved). */
+export async function estimateMeal(text: string, model: string, photo?: MealPhoto): Promise<{ items: EstimateItem[]; note: string; model: string }> {
   const { status, body } = await call<{ items?: EstimateItem[]; note?: string; model?: string; error?: string }>('/api/ai/estimate', {
     method: 'POST',
-    body: JSON.stringify({ text, model }),
+    body: JSON.stringify({ text, model, photo }),
   });
   if (status !== 200 || !body.items) throw new Error(body.error ?? `Server answered ${status}`);
   return { items: body.items, note: body.note ?? '', model: body.model ?? model };

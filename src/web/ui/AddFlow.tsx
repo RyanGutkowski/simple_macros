@@ -5,7 +5,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AiModel, Food } from '../../core/types.ts';
-import { estimateMeal, type EstimateItem } from '../api.ts';
+import { estimateMeal, shrinkPhoto, type EstimateItem, type MealPhoto } from '../api.ts';
 import { store } from '../store.ts';
 import { longDate, useSettings } from '../util.ts';
 import { FoodFields } from './FoodForm.tsx';
@@ -87,7 +87,8 @@ const MODELS: { id: AiModel; label: string }[] = [
 ];
 
 /**
- * Describe a meal for Claude. The model starts at the one in Settings and can be changed for this
+ * Describe a meal for Claude, or show it: take a photo or pick one, with optional words for what the
+ * photo can't show (the photo is shrunk on the phone before it goes up). The model starts at the one in Settings and can be changed for this
  * one estimate (a bigger model for a tricky meal) without changing the setting. Then, as in the old
  * app, each item Claude found opens in the food form to review and edit before saving (new ones as
  * foods with source AI; one Claude matched to a saved food edits that food), and Save asks how much
@@ -97,6 +98,7 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
   const settings = useSettings();
   const [model, setModel] = useState<AiModel>(settings.aiModel);
   const [text, setText] = useState('');
+  const [photo, setPhoto] = useState<{ photo: MealPhoto; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ items: EstimateItem[]; note: string; model: string } | null>(null);
@@ -108,7 +110,7 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await estimateMeal(text, model);
+      const r = await estimateMeal(text, model, photo?.photo);
       if (!r.items.length) setError("Claude didn't find any food in that. Try describing it differently.");
       else { setResult(r); setIndex(0); }
     } catch (e) {
@@ -160,10 +162,35 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
     );
   }
 
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    try { setPhoto(await shrinkPhoto(file)); } catch (e) { setError((e as Error).message); }
+  };
+
   return (
     <div className="pad form">
-      <b className="ai-prompt">Describe what you ate:</b>
-      <textarea rows={3} placeholder="e.g. 2 scrambled eggs with butter" value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="ai-head">
+        <b className="ai-prompt">{photo ? 'Anything to add?' : 'Describe what you ate:'}</b>
+        {!photo && (
+          <div className="photo-buttons">
+            <PhotoButton icon="camera" label="Take a photo" capture onFile={(f) => void pick(f)} />
+            <PhotoButton icon="image" label="Choose a photo" onFile={(f) => void pick(f)} />
+          </div>
+        )}
+      </div>
+      {photo && (
+        <div className="ai-photo">
+          <img src={photo.url} alt="Your meal" />
+          <button className="icon" aria-label="Remove photo" onClick={() => setPhoto(null)}>✕</button>
+        </div>
+      )}
+      <textarea
+        rows={photo ? 2 : 3}
+        placeholder={photo ? 'Optional, e.g. half portion, cooked in olive oil' : 'e.g. 2 scrambled eggs with butter'}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
       <div className="model-pick">
         <span className="muted">Model</span>
         <div className="chips">
@@ -174,11 +201,27 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
           ))}
         </div>
       </div>
-      <button className="wide" disabled={!text.trim() || busy} onClick={() => void run()}>
+      <button className="wide" disabled={(!text.trim() && !photo) || busy} onClick={() => void run()}>
         {busy ? 'Estimating…' : 'Estimate'}
       </button>
       {busy && <p className="muted small">Asking {MODELS.find((m) => m.id === model)!.label}… usually a few seconds{model === 'opus' ? ', longer with Opus' : ''}.</p>}
       {error && <p className="error small">{error}</p>}
     </div>
+  );
+}
+
+/** A round icon button that opens the camera (`capture`) or the photo picker. */
+function PhotoButton(props: { icon: 'camera' | 'image'; label: string; capture?: boolean; onFile: (f: File | undefined) => void }) {
+  return (
+    <label className="photo-button" aria-label={props.label} title={props.label}>
+      <Icon name={props.icon} size={24} />
+      <input
+        type="file"
+        accept="image/*"
+        capture={props.capture ? 'environment' : undefined}
+        hidden
+        onChange={(e) => { props.onFile(e.target.files?.[0]); e.target.value = ''; }}
+      />
+    </label>
   );
 }
