@@ -163,6 +163,11 @@ button.card:hover { border-color: var(--line); }
 .handle span { width: 36px; height: 4px; border-radius: 2px; background: #4a4a4a; }
 .sheet-body { overflow-y: auto; padding: 4px 22px 22px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
 .sheet-body.flush { padding: 0; gap: 0; }
+/* The keyboard shrinks the page (interactive-widget=resizes-content in index.html), so a sheet sits on
+   top of it; its buttons stay pinned to the sheet's bottom while the fields above scroll. */
+.sheet-body > .actions { position: sticky; bottom: -22px; margin: 8px -22px -22px; padding: 12px 22px 22px; background: #121212; z-index: 1; }
+/* While typing, the tab bar and + buttons would ride up on the keyboard: hide them. */
+body:has(input:focus:not([type=checkbox]):not([type=radio]), textarea:focus) :is(nav, .fab) { display: none; }
 .sheet-title { font-size: 26px; font-weight: 700; margin: 4px 0 6px; }
 .item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .item-head .icon { color: #9a9a9a; }
