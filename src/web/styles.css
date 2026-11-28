@@ -311,6 +311,14 @@ button.danger-text { color: var(--red); }
 .scan-type button { white-space: nowrap; }
 
 /* Settings */
+.status-lines { display: flex; flex-direction: column; gap: 12px; margin: 4px 0 16px; }
+.status-line { display: flex; gap: 12px; align-items: flex-start; }
+.status-line b { font-size: 16px; }
+.status-line p { margin: 2px 0 0; }
+.status-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; background: var(--muted); }
+.status-dot.ok { background: var(--green); }
+.status-dot.warn { background: var(--orange); }
+.status-dot.wait { background: var(--muted); animation: pulse 1s infinite; }
 .choices { display: flex; flex-direction: column; gap: 8px; }
 .choice { display: flex; gap: 10px; align-items: center; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14px; margin: 0 0 12px; }

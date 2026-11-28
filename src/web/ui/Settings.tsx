@@ -7,6 +7,7 @@ import { store } from '../store.ts';
 import { isSyncing, onSyncState, syncNow } from '../sync.ts';
 import { parseNonNegative, settingsWrite, useSettings, useStore } from '../util.ts';
 import { Confirm, Field } from './Sheet.tsx';
+import { useOfflineStatus } from '../offline.ts';
 
 const MODELS: { id: AiModel; label: string; note: string }[] = [
   { id: 'haiku', label: 'Haiku', note: 'fastest, uses the least of your plan' },
@@ -88,6 +89,16 @@ export function Settings() {
 
       <div className="card">
         <h3>Sync</h3>
+        <div className="status-lines">
+          <StatusLine
+            ok={store.outbox.size === 0 && !!m.lastSync}
+            title={store.outbox.size === 0 ? 'Backed up to the server' : `${store.outbox.size} change${store.outbox.size === 1 ? '' : 's'} not backed up yet`}
+            detail={store.outbox.size === 0
+              ? (m.lastSync ? `Everything on this device is on the server, as of ${when(m.lastSync)}.` : 'Not synced yet.')
+              : `${m.lastError ? `${m.lastError}. ` : ''}They're saved on this device and go to the server once it's reachable.`}
+          />
+          <OfflineLine />
+        </div>
         <dl className="facts">
           <dt>This device</dt><dd>{m.deviceName || '—'}</dd>
           <dt>Status</dt><dd>{syncing ? 'Syncing…' : m.lastError ? m.lastError : 'Up to date'}</dd>
@@ -117,4 +128,44 @@ export function Settings() {
       )}
     </div>
   );
+}
+
+/** "7:14 PM today", "yesterday 9:02 AM", or the date. */
+function when(ms: number): string {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (days === 0) return `${time} today`;
+  if (days === 1) return `${time} yesterday`;
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function StatusLine(props: { ok: boolean | null; title: string; detail: string }) {
+  return (
+    <div className="status-line">
+      <span className={`status-dot ${props.ok === null ? 'wait' : props.ok ? 'ok' : 'warn'}`} />
+      <div>
+        <b>{props.title}</b>
+        <p className="muted small">{props.detail}</p>
+      </div>
+    </div>
+  );
+}
+
+function OfflineLine() {
+  const o = useOfflineStatus();
+  switch (o.state) {
+    case 'ready':
+      return <StatusLine ok title="Ready for offline" detail={`This device has the app saved (version ${o.version}${o.savedAt ? `, saved ${when(o.savedAt.getTime())}` : ''}). It opens and works without a connection.`} />;
+    case 'saving':
+      return <StatusLine ok={null} title="Saving for offline…" detail="A new version is being saved on this device. Keep the app open with a connection for a moment." />;
+    case 'missing':
+      return <StatusLine ok={false} title="Not ready for offline" detail={`The offline copy is ${o.why}.`} />;
+    case 'dev':
+      return <StatusLine ok={null} title="Offline copy: off in development" detail="Only the built app saves itself for offline." />;
+    case 'unsupported':
+      return <StatusLine ok={false} title="Offline not available" detail="This browser can't keep an offline copy." />;
+    default:
+      return <StatusLine ok={null} title="Checking offline copy…" detail="" />;
+  }
 }
