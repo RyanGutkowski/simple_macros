@@ -98,7 +98,7 @@ test('pairing: a code works once, then gives a working token', async () => {
   const ok = await pairReq(code.toLowerCase());
   assert.equal(ok.status, 200);
   const { token } = (await ok.json()) as { token: string };
-  assert.equal(store.checkToken(token), 'pixel');
+  assert.equal(store.checkToken(token)?.name, 'pixel');
   assert.equal((await pairReq(code)).status, 403, 'a code works only once');
 });
 
@@ -115,4 +115,18 @@ test('barcode lookup goes through the server and needs a token', async () => {
   assert.equal(((await (await get('0123456789012')).json()) as { food: { name: string } }).food.name, 'Bar');
   assert.equal((await get('9999999999999')).status, 404);
   assert.equal((await get('abc')).status, 400);
+});
+
+test('devices are listed and can be removed; a removed token stops working', async () => {
+  const { store, app, sync } = setup();
+  const other = store.addClient('old phone');
+  const auth = (t: string) => ({ authorization: `Bearer ${t}` });
+  const list = (await (await app.request('/api/clients', { headers: auth(other) })).json()) as { id: number; name: string; current: boolean }[];
+  assert.deepEqual(list.map((d) => [d.name, d.current]), [['test phone', false], ['old phone', true]]);
+  const old = list.find((d) => d.name === 'old phone')!;
+  const del = await app.request(`/api/clients/${old.id}`, { method: 'DELETE', headers: auth(other) });
+  assert.equal(del.status, 204);
+  assert.equal((await app.request('/api/clients', { headers: auth(other) })).status, 401);
+  assert.equal((await sync(0)).status, 200, 'other devices keep working');
+  assert.equal((await app.request('/api/clients/999', { method: 'DELETE', headers: auth(store.addClient('x')) })).status, 404);
 });

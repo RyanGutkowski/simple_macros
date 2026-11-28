@@ -40,3 +40,44 @@ export async function serverVersion(): Promise<Record<string, string> | null> {
     return null;
   }
 }
+
+export interface Device {
+  id: number;
+  name: string;
+  createdAt: number;
+  lastSeen: number | null;
+  current: boolean;
+}
+
+export async function listDevices(): Promise<Device[]> {
+  const { status, body } = await call<Device[] & { error?: string }>('/api/clients');
+  if (status !== 200) throw new Error((body as { error?: string }).error ?? `Server answered ${status}`);
+  return body;
+}
+
+export async function removeDevice(id: number): Promise<void> {
+  const res = await fetch(`/api/clients/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${store.meta.token}` } });
+  if (res.status !== 204) throw new Error(`Server answered ${res.status}`);
+}
+
+export interface EstimateItem {
+  name: string;
+  foodId: string | null;
+  amount: number;
+  unit: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fiber: number;
+}
+
+/** Claude's breakdown of a described meal (not saved). */
+export async function estimateMeal(text: string, model: string): Promise<{ items: EstimateItem[]; note: string; model: string }> {
+  const { status, body } = await call<{ items?: EstimateItem[]; note?: string; model?: string; error?: string }>('/api/ai/estimate', {
+    method: 'POST',
+    body: JSON.stringify({ text, model }),
+  });
+  if (status !== 200 || !body.items) throw new Error(body.error ?? `Server answered ${status}`);
+  return { items: body.items, note: body.note ?? '', model: body.model ?? model };
+}

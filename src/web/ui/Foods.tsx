@@ -49,7 +49,10 @@ export function Foods() {
       {open?.kind === 'edit' && (open.food.source === 'recipe'
         ? <RecipeEditor recipeId={open.food.id} onClose={close} />
         : <FoodForm foodId={open.food.id} initial={open.food} onClose={close} onSaved={close} />)}
-      {open?.kind === 'newFood' && <AddFoodSheet onClose={close} onFood={(id) => { const food = store.list('foods').find((f) => f.id === id); if (food) setOpen({ kind: 'add', food }); else close(); }} />}
+      {open?.kind === 'newFood' && (
+        <AddFoodSheet date={localToday()} onClose={close} onAdded={close}
+          onFood={(id) => { const food = store.list('foods').find((f) => f.id === id); if (food) setOpen({ kind: 'add', food }); else close(); }} />
+      )}
       {open?.kind === 'newRecipe' && <RecipeEditor onClose={close} />}
       {open?.kind === 'delete' && (() => {
         const used = s.list('diary').filter((e) => e.foodId === open.food.id).length;

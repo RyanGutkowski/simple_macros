@@ -18,6 +18,11 @@ services:
     volumes:
       # macros.db: every record, paired devices, pairing codes.
       - ./data:/data
+    # The Claude subscription's long-lived token for AI entries (CLAUDE_CODE_OAUTH_TOKEN=...), shared
+    # by the server's apps: root:alex 640, made with `claude setup-token` (/srv/README.md, "Claude token").
+    env_file:
+      - path: /etc/claude-token.env
+        required: false
     environment:
       TZ: America/New_York
       MACROS_COMMIT: ${MACROS_COMMIT:-}

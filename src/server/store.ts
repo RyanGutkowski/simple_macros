@@ -158,15 +158,20 @@ export class Store {
     return token;
   }
 
-  /** The client's name, or null when the token isn't known. */
-  checkToken(token: string): string | null {
+  /** The device a token belongs to, or null when the token isn't known (or was removed). */
+  checkToken(token: string): { id: number; name: string } | null {
     const hash = hashToken(token);
-    const row = this.db.prepare('SELECT name FROM clients WHERE token_hash = ?').get(hash) as
-      | { name: string }
+    const row = this.db.prepare('SELECT rowid AS id, name FROM clients WHERE token_hash = ?').get(hash) as
+      | { id: number; name: string }
       | undefined;
     if (!row) return null;
     this.db.prepare('UPDATE clients SET last_seen = ? WHERE token_hash = ?').run(Date.now(), hash);
-    return row.name;
+    return { id: row.id, name: row.name };
+  }
+
+  /** Removes a paired device: its token stops working at once. False when there's no such device. */
+  removeClient(id: number): boolean {
+    return this.db.prepare('DELETE FROM clients WHERE rowid = ?').run(id).changes > 0;
   }
 
   /** A one-time code a new device can trade for a token, good for `minutes`. */
@@ -193,12 +198,13 @@ export class Store {
     });
   }
 
-  listClients(): { name: string; createdAt: number; lastSeen: number | null }[] {
-    return (this.db.prepare('SELECT name, created_at, last_seen FROM clients ORDER BY created_at').all() as {
+  listClients(): { id: number; name: string; createdAt: number; lastSeen: number | null }[] {
+    return (this.db.prepare('SELECT rowid AS id, name, created_at, last_seen FROM clients ORDER BY created_at').all() as {
+      id: number;
       name: string;
       created_at: number;
       last_seen: number | null;
-    }[]).map((c) => ({ name: c.name, createdAt: c.created_at, lastSeen: c.last_seen }));
+    }[]).map((c) => ({ id: c.id, name: c.name, createdAt: c.created_at, lastSeen: c.last_seen }));
   }
 }
 

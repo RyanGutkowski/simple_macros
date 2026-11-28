@@ -27,7 +27,10 @@ COPY --from=build /build/node_modules ./node_modules
 COPY --from=build /build/src ./src
 COPY --from=build /build/dist ./web
 USER node
-ENV MACROS_DATA=/data NODE_ENV=production
+# Claude Code for AI entries (`claude -p`). It signs in with CLAUDE_CODE_OAUTH_TOKEN from the
+# server's shared token file (docker-compose.yml); its own config is throwaway.
+RUN curl -fsSL https://claude.ai/install.sh | bash
+ENV PATH=/home/node/.local/bin:$PATH CLAUDE_BIN=/home/node/.local/bin/claude DISABLE_AUTOUPDATER=1     MACROS_DATA=/data NODE_ENV=production
 EXPOSE 8775
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS -o /dev/null http://127.0.0.1:8775/api/ping || exit 1

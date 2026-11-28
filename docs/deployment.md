@@ -38,7 +38,16 @@ container's port is published on localhost only, so Tailscale is the only way in
 
 ```
 docker exec macros macros pairing-code        # pair a new device (15 minutes, once)
-docker exec macros macros clients             # paired devices
+docker exec macros macros clients             # paired devices, with ids
+docker exec macros macros remove-client ID    # unpair one (also from Settings > Devices)
 docker exec macros macros import /data/x.json # import an Android export (safe to repeat)
 docker exec macros macros backup /data/y.db   # consistent copy (the snapshot uses this)
 ```
+
+## Claude (AI entries)
+
+`POST /api/ai/estimate` runs `claude -p` (Claude Code, installed in the image) with the model the
+app asks for (`haiku`, `sonnet`, `opus`), no tools, and a JSON schema for the answer. It signs in
+with the Claude subscription's long-lived token: `CLAUDE_CODE_OAUTH_TOKEN` in `/etc/claude-token.env`
+on the server (root:alex 640), which `docker-compose.yml` loads if it exists. The token comes from
+`claude setup-token` and lasts about a year; `/srv/README.md` ("Claude token") says how to renew it.

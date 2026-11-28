@@ -6,16 +6,19 @@ import { checkRow } from '../core/validate.ts';
 import type { Row } from '../core/types.ts';
 import type { Store } from './store.ts';
 import { lookupOpenFoodFacts, type BarcodeLookup } from './barcode.ts';
+import { AI_MODELS, estimate, runClaude, type ClaudeRunner } from './ai.ts';
+import type { AiModel, DiaryEntry, Food } from '../core/types.ts';
 
 export interface AppOptions {
   version?: Record<string, string>;
   lookupBarcode?: BarcodeLookup;
+  runClaude?: ClaudeRunner;
 }
 
 /** Most changes one sync request may push. */
 export const MAX_PUSH = 5000;
 
-type Env = { Variables: { client: string } };
+type Env = { Variables: { client: { id: number; name: string } } };
 
 export function createApp(store: Store, opts: AppOptions = {}): Hono<Env> {
   const app = new Hono<Env>();
@@ -39,6 +42,19 @@ export function createApp(store: Store, opts: AppOptions = {}): Hono<Env> {
     if (!client) return c.json({ error: 'not signed in' }, 401);
     c.set('client', client);
     await next();
+  });
+
+  /** Paired devices, for Settings. `current` marks the one asking. */
+  app.get('/api/clients', (c) => {
+    const me = c.get('client').id;
+    return c.json(store.listClients().map((d) => ({ ...d, current: d.id === me })));
+  });
+
+  /** Unpairs a device: its token stops working at once. A device may remove itself. */
+  app.delete('/api/clients/:id', (c) => {
+    const id = Number(c.req.param('id'));
+    if (!Number.isInteger(id) || !store.removeClient(id)) return c.json({ error: 'no such device' }, 404);
+    return c.body(null, 204);
   });
 
   /**
@@ -72,6 +88,29 @@ export function createApp(store: Store, opts: AppOptions = {}): Hono<Env> {
     const have = new Set(pulled.rows.map((r) => `${r.table}/${r.id}`));
     const rows = pulled.rows.concat(stale.filter((r) => !have.has(`${r.table}/${r.id}`)));
     return c.json({ cursor: pulled.cursor, more: pulled.more, rows, rejected });
+  });
+
+  /**
+   * AI entry: { text, model } -> { items, note, model }. Items aren't saved; the app shows them for
+   * review. At most two estimates run at once.
+   */
+  let running = 0;
+  app.post('/api/ai/estimate', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { text?: unknown; model?: unknown };
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!text || text.length > 2000) return c.json({ error: 'Describe what you ate (up to 2000 characters).' }, 400);
+    const model = AI_MODELS.includes(body.model as AiModel) ? (body.model as AiModel) : 'haiku';
+    if (running >= 2) return c.json({ error: 'Two estimates are already running; try again in a moment.' }, 429);
+    running++;
+    try {
+      const foods = store.all('foods').map((r) => ({ ...(r.data as Food), id: r.id }));
+      const diary = store.all('diary').map((r) => r.data as DiaryEntry);
+      return c.json(await estimate(text, model, foods, diary, opts.runClaude ?? runClaude));
+    } catch (e) {
+      return c.json({ error: (e as Error).message }, 502);
+    } finally {
+      running--;
+    }
   });
 
   /** Open Food Facts lookup: { food } (not saved; the device saves it), or 404. */

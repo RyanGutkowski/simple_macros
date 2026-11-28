@@ -3,7 +3,8 @@
 //   serve       [--data DIR] [--port 8770] [--web DIR]   run the server
 //   add-client  NAME [--data DIR]                          make a token for a new device (shown once)
 //   pairing-code [--data DIR]                              one-time code to pair a device (15 min)
-//   clients     [--data DIR]                               list paired devices
+//   clients     [--data DIR]                               list paired devices (with ids)
+//   remove-client ID|NAME [--data DIR]                     unpair a device (its token stops working)
 //   import      FILE [--data DIR] [--dry-run]              import the Android app's JSON export
 //   backup      PATH [--data DIR]                          consistent copy of the database
 
@@ -71,8 +72,17 @@ switch (command) {
   }
   case 'clients': {
     for (const c of openStore().listClients()) {
-      console.log(`${c.name}\tpaired ${new Date(c.createdAt).toISOString()}\tlast seen ${c.lastSeen ? new Date(c.lastSeen).toISOString() : 'never'}`);
+      console.log(`${c.id}\t${c.name}\tpaired ${new Date(c.createdAt).toISOString()}\tlast seen ${c.lastSeen ? new Date(c.lastSeen).toISOString() : 'never'}`);
     }
+    break;
+  }
+  case 'remove-client': {
+    if (!arg) fail('usage: remove-client ID|NAME (ids from `clients`)');
+    const store = openStore();
+    const matches = store.listClients().filter((c) => String(c.id) === arg || c.name === arg);
+    if (matches.length !== 1) fail(matches.length ? `${matches.length} devices are named "${arg}"; use the id` : `no device ${arg}`);
+    store.removeClient(matches[0].id);
+    console.log(`removed ${matches[0].id} ${matches[0].name}`);
     break;
   }
   case 'import': {
@@ -111,5 +121,5 @@ switch (command) {
     break;
   }
   default:
-    fail('commands: serve, pairing-code, add-client NAME, clients, import FILE [--dry-run], backup PATH');
+    fail('commands: serve, pairing-code, add-client NAME, clients, remove-client ID|NAME, import FILE [--dry-run], backup PATH');
 }
