@@ -24,5 +24,8 @@
     "src",
     "test",
     "vite.config.ts"
+  ],
+  "exclude": [
+    "src/web/sw.js"
   ]
 }
