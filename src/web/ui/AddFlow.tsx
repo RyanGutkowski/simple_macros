@@ -2,18 +2,18 @@
 // food asks how much. The list's + opens the add sheet with BARCODE / MANUAL / AI tabs; a food made
 // there goes straight to "how much".
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { AiModel, Food } from '../../core/types.ts';
-import { addToDiary, saveFood, type Snapshot, type Write } from '../../core/ops.ts';
 import { estimateMeal, type EstimateItem } from '../api.ts';
 import { store } from '../store.ts';
-import { longDate, num, parsePositive, useSettings } from '../util.ts';
+import { longDate, useSettings } from '../util.ts';
 import { FoodFields } from './FoodForm.tsx';
 import { FoodList, SearchBar, useFoodSearch } from './FoodPicker.tsx';
 import { Icon } from './icons.tsx';
 import { ItemSheet } from './ItemSheet.tsx';
 import { ScannerPanel } from './Scanner.tsx';
-import { FloatField, Sheet } from './Sheet.tsx';
+import { Sheet } from './Sheet.tsx';
 
 /** Full-screen food list for adding to `date`. */
 export function AddFlow(props: { date: string; onClose: () => void }) {
@@ -49,7 +49,7 @@ export function AddFoodSheet(props: {
   onClose: () => void;
   /** A food was made (Manual) or found (Barcode): ask how much. */
   onFood: (id: string) => void;
-  /** The AI tab added its items to the diary. */
+  /** The AI tab is done adding its items to the diary. */
   onAdded: () => void;
 }) {
   const [tab, setTab] = useState<Tab>('manual');
@@ -86,16 +86,12 @@ const MODELS: { id: AiModel; label: string }[] = [
   { id: 'opus', label: 'Opus' },
 ];
 
-interface Draft {
-  item: EstimateItem;
-  amount: string;
-}
-
 /**
  * Describe a meal for Claude. The model starts at the one in Settings and can be changed for this
- * one estimate (a bigger model for a tricky meal) without changing the setting. The items come back
- * for review: change an amount or drop an item, then add them all to the day. Items Claude matched
- * to a saved food use it; new ones are saved as foods (source AI) so they can be picked next time.
+ * one estimate (a bigger model for a tricky meal) without changing the setting. Then, as in the old
+ * app, each item Claude found opens in the food form to review and edit before saving (new ones as
+ * foods with source AI; one Claude matched to a saved food edits that food), and Save asks how much
+ * to add, starting at Claude's amount. With several items they come one after another.
  */
 function AiPanel(props: { date: string; onAdded: () => void }) {
   const settings = useSettings();
@@ -103,7 +99,10 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ drafts: Draft[]; note: string; model: string } | null>(null);
+  const [result, setResult] = useState<{ items: EstimateItem[]; note: string; model: string } | null>(null);
+  const [index, setIndex] = useState(0);
+  const [howMuch, setHowMuch] = useState<string | null>(null);
+  const added = useRef(false);
 
   const run = async () => {
     setBusy(true);
@@ -111,7 +110,7 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
     try {
       const r = await estimateMeal(text, model);
       if (!r.items.length) setError("Claude didn't find any food in that. Try describing it differently.");
-      else setResult({ drafts: r.items.map((item) => ({ item, amount: num(item.amount) })), note: r.note, model: r.model });
+      else { setResult(r); setIndex(0); }
     } catch (e) {
       const msg = (e as Error).message;
       setError(msg === 'Failed to fetch' ? "Can't reach the server. AI entries need a connection." : msg);
@@ -121,66 +120,42 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
   };
 
   if (result) {
-    const scaledOf = (d: Draft) => {
-      const a = parsePositive(d.amount) ?? 0;
-      const k = d.item.amount > 0 ? a / d.item.amount : 0;
-      return { calories: d.item.calories * k, protein: d.item.protein * k, carbs: d.item.carbs * k, fat: d.item.fat * k };
-    };
-    const valid = result.drafts.length > 0 && result.drafts.every((d) => parsePositive(d.amount) !== null);
-    const total = result.drafts.reduce((t, d) => t + scaledOf(d).calories, 0);
-    const addAll = () => {
-      const writes: Write[] = [];
-      const view = withPending(store, writes);
-      for (const d of result.drafts) {
-        const amount = parsePositive(d.amount)!;
-        let foodId = d.item.foodId && store.get('foods', d.item.foodId) ? d.item.foodId : null;
-        if (!foodId) {
-          const w = saveFood(null, {
-            name: d.item.name, brand: null, barcode: null, baseAmount: d.item.amount, unit: d.item.unit,
-            calories: d.item.calories, protein: d.item.protein, carbs: d.item.carbs, fat: d.item.fat, fiber: d.item.fiber,
-            source: 'ai',
-          });
-          writes.push(...w);
-          foodId = w[0].id;
-        }
-        writes.push(...addToDiary(view, props.date, foodId, amount));
-      }
-      void store.commit(writes);
-      props.onAdded();
+    const item = result.items[index];
+    const saved = item.foodId ? store.get('foods', item.foodId) : undefined;
+    const many = result.items.length > 1;
+    const next = () => {
+      if (index + 1 < result.items.length) setIndex(index + 1);
+      else props.onAdded();
     };
     return (
-      <div className="pad form">
+      <div className="pad">
         <div className="ai-head">
-          <b className="ai-prompt">{result.drafts.length} item{result.drafts.length === 1 ? '' : 's'} · {Math.round(total)} kcal</b>
+          <b className="ai-prompt">Review and edit before saving{many ? ` (${index + 1} of ${result.items.length})` : ''}:</b>
           <span className="tag">{result.model.toUpperCase()}</span>
         </div>
-        {result.note && <p className="muted small">{result.note}</p>}
-        <div className="cards">
-          {result.drafts.map((d, i) => {
-            const m = scaledOf(d);
-            return (
-              <div key={i} className="card ai-item">
-                <div className="food-top">
-                  <span className="entry-name">{d.item.name}</span>
-                  <span className="tag">{d.item.foodId ? 'YOUR FOOD' : 'NEW'}</span>
-                </div>
-                <div className="ai-row">
-                  <FloatField className="amount" label="Amount" suffix={d.item.unit} inputMode="decimal" value={d.amount}
-                    onChange={(e) => setResult({ ...result, drafts: result.drafts.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)) })} />
-                  <button className="icon" aria-label={`Remove ${d.item.name}`}
-                    onClick={() => setResult({ ...result, drafts: result.drafts.filter((_, j) => j !== i) })}>✕</button>
-                </div>
-                <span className="entry-sub">
-                  {Math.round(m.calories)} kcal · P {Math.round(m.protein)}g · C {Math.round(m.carbs)}g · F {Math.round(m.fat)}g
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="actions">
-          <button className="outline" onClick={() => setResult(null)}>Back</button>
-          <button disabled={!valid} onClick={addAll}>Add to diary</button>
-        </div>
+        {index === 0 && result.note && <p className="muted small">{result.note}</p>}
+        <FoodFields
+          key={index}
+          foodId={saved ? item.foodId! : undefined}
+          note={saved ? 'Your saved food. Changes here change it.' : undefined}
+          initial={saved ?? {
+            name: item.name, brand: null, barcode: null, baseAmount: item.amount, unit: item.unit,
+            calories: item.calories, protein: item.protein, carbs: item.carbs, fat: item.fat, fiber: item.fiber,
+            source: 'ai',
+          }}
+          onSaved={(id) => { added.current = false; setHowMuch(id); }}
+        />
+        {many && <button className="outline wide skip" onClick={next}>Skip this item</button>}
+        {howMuch && createPortal(
+          <ItemSheet
+            foodId={howMuch}
+            date={props.date}
+            amount={item.amount}
+            onAdded={() => { added.current = true; }}
+            onClose={() => { setHowMuch(null); if (added.current) next(); }}
+          />,
+          document.body,
+        )}
       </div>
     );
   }
@@ -206,15 +181,4 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
       {error && <p className="error small">{error}</p>}
     </div>
   );
-}
-
-/** A read view that includes writes not committed yet (new foods made in the same step). */
-function withPending(s: Snapshot, writes: Write[]): Snapshot {
-  return {
-    get: (table, id) => {
-      const w = [...writes].reverse().find((x) => x.table === table && x.id === id);
-      return w ? (w.data ?? undefined) as never : s.get(table, id);
-    },
-    list: (table) => s.list(table),
-  };
 }

@@ -18,13 +18,15 @@ export function ItemSheet(props: {
   date: string;
   /** Set when changing an existing diary entry. */
   entry?: WithId<DiaryEntry>;
+  /** Amount to start at when adding (default: the food's base amount). */
+  amount?: number;
   onClose: () => void;
   /** After adding (the add flow closes itself too). */
   onAdded?: () => void;
 }) {
   const s = useStore();
   const food = s.get('foods', props.foodId);
-  const [amount, setAmount] = useState(() => num(props.entry?.amount ?? food?.baseAmount ?? 1));
+  const [amount, setAmount] = useState(() => num(props.entry?.amount ?? props.amount ?? food?.baseAmount ?? 1));
   const [editFood, setEditFood] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 

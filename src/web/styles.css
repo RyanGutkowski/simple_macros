@@ -359,3 +359,4 @@ code { background: var(--raised); padding: 1px 5px; border-radius: 4px; font-siz
 .pair { max-width: 420px; margin: 0 auto; padding: 48px 20px; display: flex; flex-direction: column; gap: 10px; }
 .pair h1 { font-size: 28px; color: var(--green); }
 .pair pre { background: var(--surface); border: 1px solid var(--border); padding: 10px; border-radius: 10px; overflow-x: auto; }
+.skip { margin-top: 12px; }
