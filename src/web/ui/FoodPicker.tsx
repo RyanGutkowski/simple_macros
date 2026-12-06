@@ -19,6 +19,7 @@ export function useFoodSearch(query: string, sort: Sort, opts: { includeRecipes?
     const words = q.split(/\s+/).filter(Boolean);
     const list = s.list('foods').filter((f) => {
       if (f.source === 'import') return false; // hidden, as in the old app
+      if (f.replacedBy) return false; // an older version, kept for past days
       if (f.source === 'recipe' && opts.includeRecipes === false) return false;
       const hay = `${f.name} ${f.brand ?? ''} ${f.barcode ?? ''}`.toLowerCase();
       return words.every((w) => hay.includes(w));

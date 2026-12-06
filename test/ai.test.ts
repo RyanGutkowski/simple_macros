@@ -18,24 +18,33 @@ const foods = [
 test('candidates are saved foods sharing words with the description, not imported ones', () => {
   const picked = candidateFoods('2 eggs and toast', foods, [{ date: '2026-11-27', foodId: 'milk', amount: 1, unit: 'g', addedAt: 1 }]);
   assert.deepEqual(picked.map((f) => f.id), ['egg', 'toast', 'milk']);
-  assert.match(buildPrompt('2 eggs', picked), /id egg: Egg, large, per 1 egg: 72 kcal.*never eaten/);
+  assert.match(buildPrompt('2 eggs', picked), /id egg: Egg, large, in egg; never eaten/);
+  assert.doesNotMatch(buildPrompt('2 eggs', picked), /kcal/, "saved numbers aren't sent, so Claude's estimate is its own");
   const diary = [1, 2, 3].map((n) => ({ date: '2026-11-2' + n, foodId: 'milk', amount: 1, unit: 'g', addedAt: n }));
   assert.match(buildPrompt('milk', picked, diary), /FAIRLIFE FAT FREE MILK.*eaten 3 times, last 2026-11-23/);
 });
 
-test('matched items use the saved food and its macros; new ones keep the estimate', () => {
+test("matched items keep Claude's estimate with the saved numbers alongside; new ones keep the estimate", () => {
   const est = cleanEstimate({
     note: 'Assumed butter for cooking.',
     items: [
-      { name: 'eggs', foodId: 'egg', amount: 2, unit: 'whatever', calories: 999, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+      { name: 'eggs', foodId: 'egg', amount: 2, unit: 'whatever', calories: 156, protein: 12.6, carbs: 1.1, fat: 10.6, fiber: 0 },
+      { name: 'toast', foodId: 'toast', amount: 1, unit: 'slice', calories: -1, protein: 0, carbs: 0, fat: 0, fiber: 0 },
       { name: 'Butter', foodId: '', amount: 10, unit: 'g', calories: 71.7, protein: 0.1, carbs: 0, fat: 8.1, fiber: 0 },
       { name: 'ghost', foodId: 'nope', amount: 1, unit: 'g', calories: -5, protein: 0, carbs: 0, fat: 0, fiber: 0 },
       { name: '', foodId: '', amount: 1, unit: 'g', calories: 1, protein: 0, carbs: 0, fat: 0, fiber: 0 },
     ],
   }, new Map(foods.map((f) => [f.id, f])), 'haiku');
   assert.deepEqual(est.items, [
-    { name: 'Egg, large', foodId: 'egg', amount: 2, unit: 'egg', calories: 144, protein: 20, carbs: 40, fat: 10, fiber: 2 },
-    { name: 'Butter', foodId: null, amount: 10, unit: 'g', calories: 71.7, protein: 0.1, carbs: 0, fat: 8.1, fiber: 0 },
+    {
+      name: 'Egg, large', foodId: 'egg', amount: 2, unit: 'egg', calories: 156, protein: 12.6, carbs: 1.1, fat: 10.6, fiber: 0,
+      saved: { calories: 144, protein: 20, carbs: 40, fat: 10, fiber: 2 },
+    },
+    {
+      name: 'Sourdough toast', foodId: 'toast', amount: 1, unit: 'slice', calories: 120, protein: 10, carbs: 20, fat: 5, fiber: 1,
+      saved: { calories: 120, protein: 10, carbs: 20, fat: 5, fiber: 1 },
+    },
+    { name: 'Butter', foodId: null, saved: null, amount: 10, unit: 'g', calories: 71.7, protein: 0.1, carbs: 0, fat: 8.1, fiber: 0 },
   ]);
   assert.equal(est.note, 'Assumed butter for cooking.');
 });
@@ -97,4 +106,23 @@ test('a photo goes to Claude with optional words, and bad photos are refused', a
   assert.equal((await post({ photo: { mediaType: 'image/jpeg', data: 'A'.repeat(7_000_004) } })).status, 413);
   await post({ text: 'an apple' });
   assert.equal(seen!.photo, undefined);
+});
+
+test('replaced foods are never candidates or matches, and their eating history counts for the new version', async () => {
+  const all = [
+    { ...food('oldmilk', 'Fairlife milk', 80, 240), replacedBy: 'newmilk' },
+    food('newmilk', 'Fairlife milk', 90, 240),
+  ];
+  const diary = [1, 2].map((n) => ({ date: `2026-11-0${n}`, foodId: 'oldmilk', amount: 240, unit: 'g', addedAt: n }));
+  let prompt = '';
+  const est = await estimate('milk', 'haiku', all, diary, async (_m, _s, p) => {
+    prompt = p;
+    return { note: '', items: [
+      { name: 'milk', foodId: 'oldmilk', amount: 240, unit: 'g', calories: 85, protein: 13, carbs: 6, fat: 0, fiber: 0 },
+      { name: 'milk', foodId: 'newmilk', amount: 240, unit: 'g', calories: 85, protein: 13, carbs: 6, fat: 0, fiber: 0 },
+    ] };
+  });
+  assert.doesNotMatch(prompt, /oldmilk/);
+  assert.match(prompt, /id newmilk: Fairlife milk, in g; eaten 2 times, last 2026-11-02/);
+  assert.deepEqual(est.items.map((i) => i.foodId), [null, 'newmilk']);
 });

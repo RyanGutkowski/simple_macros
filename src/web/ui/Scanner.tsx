@@ -43,7 +43,7 @@ export function ScannerPanel(props: {
   const handle = async (code: string) => {
     if (done.current) return;
     done.current = true;
-    const known = store.list('foods').find((f) => f.barcode === code);
+    const known = store.list('foods').find((f) => f.barcode === code && !f.replacedBy);
     if (known) return props.onFood(known.id);
     if (!navigator.onLine) {
       return props.onNew({ barcode: code, source: 'barcode' }, `You're offline, so ${code} can't be looked up. Enter it by hand; it's saved with the barcode for next time.`);
@@ -52,7 +52,7 @@ export function ScannerPanel(props: {
     try {
       const food = await lookupBarcode(code);
       if (!food) return props.onNew({ barcode: code, source: 'barcode' }, `${code} isn't in Open Food Facts. Enter it by hand.`);
-      const writes = saveFood(null, food);
+      const writes = saveFood(store, null, food);
       await store.commit(writes);
       props.onFood(writes[0].id);
     } catch (e) {

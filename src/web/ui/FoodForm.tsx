@@ -1,7 +1,7 @@
 // Create or edit a food by hand: the old app's Manual tab (name, brand, base amount, unit, macros).
 
 import { useState } from 'react';
-import { saveFood } from '../../core/ops.ts';
+import { foodHasHistory, localToday, saveFood } from '../../core/ops.ts';
 import type { Food } from '../../core/types.ts';
 import { store } from '../store.ts';
 import { num, parseNonNegative, parsePositive } from '../util.ts';
@@ -42,14 +42,23 @@ export function FoodFields(props: { foodId?: string; initial?: Partial<Food>; no
       calories: macros.calories!, protein: macros.protein!, carbs: macros.carbs!, fat: macros.fat!, fiber: macros.fiber!,
       source: start.source,
     };
-    const writes = saveFood(props.foodId ?? null, food);
+    const writes = saveFood(store, props.foodId ?? null, food);
     void store.commit(writes);
     props.onSaved(writes[0].id);
   };
 
+  // Editing a food that's in the diary: say what a change does to the days already logged.
+  const saved = props.foodId ? store.get('foods', props.foodId) : undefined;
+  const history = saved?.replacedBy
+    ? 'An older version of this food, kept for the days logged with it. Changes here change those days.'
+    : saved && foodHasHistory(store, props.foodId!, localToday())
+      ? 'Changing the numbers saves a new version from today on. Days already logged keep the old numbers.'
+      : null;
+
   return (
     <div className="form">
       {props.note && <p className="note">{props.note}</p>}
+      {history && <p className="muted small">{history}</p>}
       <FloatField label="Name *" value={f.name} onChange={set('name')} />
       <FloatField label="Brand (optional)" value={f.brand} onChange={set('brand')} />
       <div className="grid2">

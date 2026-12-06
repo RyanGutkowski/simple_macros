@@ -60,16 +60,21 @@ export async function removeDevice(id: number): Promise<void> {
   if (res.status !== 204) throw new Error(`Server answered ${res.status}`);
 }
 
-export interface EstimateItem {
-  name: string;
-  foodId: string | null;
-  amount: number;
-  unit: string;
+export interface ItemMacros {
   calories: number;
   protein: number;
   carbs: number;
   fat: number;
   fiber: number;
+}
+
+/** Claude's numbers are for `amount` of `unit`; `saved` is a matched food's own numbers for the same amount. */
+export interface EstimateItem extends ItemMacros {
+  name: string;
+  foodId: string | null;
+  saved?: ItemMacros | null;
+  amount: number;
+  unit: string;
 }
 
 /** A photo for Claude: base64 JPEG. */

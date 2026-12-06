@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addRecurring, addToDiary, deleteFood, editRecurringDay, editRecurringFuture, removeRecurringFuture, saveRecipe,
+  addRecurring, addToDiary, deleteFood, saveFood, editRecurringDay, editRecurringFuture, removeRecurringFuture, saveRecipe,
   skipRecurringDay, clearRecurringDay, type Snapshot, type Write,
 } from '../src/core/ops.ts';
 import { dayTotals, type WithId } from '../src/core/macros.ts';
@@ -119,4 +119,43 @@ test('deleting a food takes its diary entries, recurring entries, overrides and 
   assert.equal(s.list('recurring').length, 0);
   assert.equal(s.list('overrides').length, 0);
   assert.deepEqual(s.list('recipeIngredients').map((i) => i.foodId), ['milk']);
+});
+
+test("changing a logged food's numbers makes a new version; past days keep the old numbers", () => {
+  const s = setup();
+  s.apply(addToDiary(s, '2026-11-20', 'oats', 100));
+  s.apply(addRecurring(s, '2026-11-25', 'milk', 100));
+  s.apply(skipRecurringDay(s.list('recurring')[0].id, '2026-11-26'));
+  s.apply(skipRecurringDay(s.list('recurring')[0].id, '2026-11-29'));
+  const [recipe] = s.apply(saveRecipe(s, null, { name: 'Porridge', baseAmount: 1, unit: 'bowl' }, [{ foodId: 'milk', amount: 200 }]));
+  const before = ['2026-11-20', '2026-11-25', '2026-11-26', '2026-11-28'].map((d) => s.total(d));
+
+  const ws = s.apply(saveFood(s, 'oats', food('Oats', 400), '2026-11-28'));
+  const oatsV2 = ws[0].id;
+  assert.notEqual(oatsV2, 'oats');
+  assert.equal(s.get('foods', 'oats')!.replacedBy, oatsV2);
+  assert.equal(s.get('foods', 'oats')!.calories, 380, 'the old version is unchanged');
+  assert.equal(s.total('2026-11-20'), before[0]);
+
+  const [milk2] = s.apply(saveFood(s, 'milk', food('Milk', 70, 100, 'ml'), '2026-11-28'));
+  assert.deepEqual(['2026-11-20', '2026-11-25', '2026-11-26'].map((d) => s.total(d)), before.slice(0, 3), 'days before today are as they were');
+  assert.equal(s.total('2026-11-28'), 70, 'from today the recurring milk is the new version');
+  assert.equal(s.total('2026-11-29'), 0, "a later day's skip moved with it");
+  assert.equal(s.get('foods', recipe.id)!.calories, 140, "recipes use the new version and their totals follow");
+  assert.equal(s.list('recipeIngredients')[0].foodId, milk2.id);
+
+  // Adding from now on uses the new version.
+  s.apply(addToDiary(s, '2026-11-28', oatsV2, 100));
+  assert.equal(s.total('2026-11-28'), 470);
+});
+
+test('foods with no history, name-only changes and old versions change in place', () => {
+  const s = setup();
+  assert.equal(saveFood(s, 'oats', food('Oats', 400), '2026-11-28')[0].id, 'oats', 'never eaten');
+  s.apply(addToDiary(s, '2026-11-20', 'oats', 100));
+  assert.equal(saveFood(s, 'oats', food('Rolled oats', 380), '2026-11-28')[0].id, 'oats', 'same numbers');
+  s.apply([{ table: 'foods', id: 'oats', data: { ...food('Oats', 380), replacedBy: 'oats2' } }]);
+  const [w] = saveFood(s, 'oats', food('Oats', 390), '2026-11-28');
+  assert.equal(w.id, 'oats');
+  assert.equal((w.data as Food).replacedBy, 'oats2', 'still replaced');
 });

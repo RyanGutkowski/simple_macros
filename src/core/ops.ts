@@ -108,8 +108,63 @@ export function deleteFood(s: Snapshot, foodId: string): Write[] {
   return out;
 }
 
-export function saveFood(id: string | null, food: Food): Write[] {
-  return [put('foods', id ?? newId(), food)];
+/** Is the food already part of a day before `today`: in the diary, or a recurring entry that started earlier? */
+export function foodHasHistory(s: Snapshot, foodId: string, today: string): boolean {
+  return s.list('diary').some((e) => e.foodId === foodId) ||
+    s.list('recurring').some((r) => r.foodId === foodId && r.active && r.startDate < today);
+}
+
+const sameNumbers = (a: Food, b: Food) =>
+  a.baseAmount === b.baseAmount && a.unit === b.unit && a.calories === b.calories && a.protein === b.protein &&
+  a.carbs === b.carbs && a.fat === b.fat && a.fiber === b.fiber;
+
+/**
+ * Creates a food, or saves a change to one. Changing the numbers of a food that's already in the
+ * diary doesn't rewrite those days: the change becomes a new food (the first write, so its id is
+ * `writes[0].id`), and the old one is kept for those days and marked `replacedBy` it. Recurring
+ * entries switch to the new food from `today`, recipes use it (and their totals update). A food
+ * with no history, a name-only change, or an already-replaced food is changed in place.
+ */
+export function saveFood(s: Snapshot, id: string | null, food: Food, today = localToday()): Write[] {
+  if (!id) return [put('foods', newId(), { ...food, replacedBy: null })];
+  const old = s.get('foods', id);
+  const replacedBy = old?.replacedBy ?? null;
+  if (!old || replacedBy || sameNumbers(old, food) || !foodHasHistory(s, id, today)) {
+    return [put('foods', id, { ...food, replacedBy }), ...refreshRecipes(s, id, id, food)];
+  }
+  const nid = newId();
+  const out: Write[] = [put('foods', nid, { ...food, replacedBy: null }), put('foods', id, { ...old, replacedBy: nid })];
+  for (const r of s.list('recurring')) {
+    if (r.foodId !== id || !r.active || (r.endDate !== null && r.endDate < today)) continue;
+    const { id: rid, ...entry } = r;
+    if (r.startDate >= today) { out.push(put('recurring', rid, { ...entry, foodId: nid })); continue; }
+    // Spans today: the old food until yesterday, the new one from today (with today's and later skips and edits).
+    const next = newId();
+    out.push(...endRecurringBefore(entry, rid, today), put('recurring', next, { ...entry, foodId: nid, startDate: today }));
+    for (const { id: oid, ...o } of s.list('overrides')) {
+      if (o.recurringId !== rid || o.date < today) continue;
+      out.push(del('overrides', oid), put('overrides', overrideId(next, o.date), { ...o, recurringId: next }));
+    }
+  }
+  return [...out, ...refreshRecipes(s, id, nid, food)];
+}
+
+/** Recipes using food `id` now use `food` (saved as `nid`), and their totals follow. */
+function refreshRecipes(s: Snapshot, id: string, nid: string, food: Food): Write[] {
+  const out: Write[] = [];
+  const recipes = new Set(s.list('recipeIngredients').filter((i) => i.foodId === id).map((i) => i.recipeId));
+  for (const recipeId of recipes) {
+    const recipe = s.get('foods', recipeId);
+    if (!recipe) continue;
+    let total = ZERO;
+    for (const { id: iid, ...i } of ingredientsOf(s, recipeId)) {
+      const f = i.foodId === id ? food : s.get('foods', i.foodId);
+      if (f) total = add(total, scaled(f, i.amount));
+      if (i.foodId === id && nid !== id) out.push(put('recipeIngredients', iid, { ...i, foodId: nid }));
+    }
+    out.push(put('foods', recipeId, { ...recipe, ...total }));
+  }
+  return out;
 }
 
 export function ingredientsOf(s: Snapshot, recipeId: string): WithId<RecipeIngredient>[] {

@@ -33,6 +33,12 @@ export interface Food {
   fat: number;
   fiber: number;
   source: FoodSource;
+  /**
+   * Set when the food's numbers were changed after it was already in the diary: the change became a
+   * new food (this id), and this one stays as it was for the days already logged with it. A replaced
+   * food is hidden from lists, search, barcode matches and AI matches. Missing on older records.
+   */
+  replacedBy?: string | null;
 }
 
 export interface DiaryEntry {

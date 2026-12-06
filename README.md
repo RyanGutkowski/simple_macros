@@ -27,6 +27,16 @@ pairs once with a one-time code (`pairing-code` on the server).
 TypeScript runs directly on Node 24 (type stripping), so there is no build step for the server.
 Write only erasable TypeScript: no `enum`, no `namespace`, no constructor parameter properties.
 
+## Food versions
+
+Diary entries store a food and an amount, and days are totalled from the food's current numbers. So
+changing the numbers of a food that's already in the diary makes a new version (`saveFood` in
+`ops.ts`). Past days keep the old version, which is marked `replacedBy` and hidden from lists, search,
+barcode matches and AI. Recurring entries switch to the new version from today, and recipes switch
+to it and recalculate. A food that was never eaten, or a change to the name only, is edited in place.
+AI entries send Claude your foods' names and units but not their numbers. A matched food then shows
+your saved numbers next to Claude's own estimate, with a button to use Claude's.
+
 ## How sync works
 
 - Every record is `{ table, id, updatedAt, deleted, data }`. New ids are random UUIDs, made on the

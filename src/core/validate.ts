@@ -28,6 +28,7 @@ const CHECKS: Record<TableName, Check[]> = {
     str('name'), strOrNull('brand'), strOrNull('barcode', 100), num('baseAmount'), str('unit', 50),
     num('calories'), num('protein'), num('carbs'), num('fat'), num('fiber'),
     oneOf('source', ['manual', 'barcode', 'ai', 'import', 'recipe']),
+    (d) => (d.replacedBy === undefined ? null : strOrNull('replacedBy', 100)(d)),
   ],
   diary: [date('date'), str('foodId', 100), num('amount'), str('unit', 50), num('addedAt')],
   recurring: [str('foodId', 100), num('amount'), str('unit', 50), date('startDate'), dateOrNull('endDate'), bool('active')],
