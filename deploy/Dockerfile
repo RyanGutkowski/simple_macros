@@ -6,12 +6,12 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /build
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 COPY . .
 # Which frontend this is (a hash of what it's built from), for /api/version.
 ARG MACROS_UI=dev
 ENV VITE_UI_VERSION=$MACROS_UI
-RUN npm run build && npm test && npm prune --omit=dev
+RUN npm run build && npm test && npm prune --omit=dev --no-audit --no-fund --offline
 
 # 2. The runtime: Node runs the TypeScript server directly. Runs as uid 1000 (`node`, alex on the
 #    host), so the data on the host stays alex's.
