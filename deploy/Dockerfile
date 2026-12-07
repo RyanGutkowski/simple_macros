@@ -2,6 +2,13 @@
 # Macros' image (docs/deployment.md). Built on laptop-server by deploy/auto-deploy.sh from the commit
 # on main it deploys.
 
+# 0. The server's own packages only. Cached until package-lock.json changes, so deploys never have
+#    to delete the build tools (`npm prune` took ~40 s of every deploy on this disk).
+FROM node:24-bookworm-slim AS deps
+WORKDIR /deps
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
 # 1. Build the PWA. `npm run build` type-checks first, so a commit that doesn't compile never deploys.
 FROM node:24-bookworm-slim AS build
 WORKDIR /build
@@ -11,7 +18,7 @@ COPY . .
 # Which frontend this is (a hash of what it's built from), for /api/version.
 ARG MACROS_UI=dev
 ENV VITE_UI_VERSION=$MACROS_UI
-RUN npm run build && npm test && npm prune --omit=dev --no-audit --no-fund --offline
+RUN npm run build && npm test
 
 # 2. The runtime: Node runs the TypeScript server directly. Runs as uid 1000 (`node`, alex on the
 #    host), so the data on the host stays alex's.
@@ -23,7 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && chmod 755 /usr/local/bin/macros
 WORKDIR /app
 COPY --from=build /build/package.json ./
-COPY --from=build /build/node_modules ./node_modules
+COPY --from=deps /deps/node_modules ./node_modules
 COPY --from=build /build/src ./src
 COPY --from=build /build/dist ./web
 USER node
