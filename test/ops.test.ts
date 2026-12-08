@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addRecurring, addToDiary, deleteFood, saveFood, editRecurringDay, editRecurringFuture, removeRecurringFuture, saveRecipe,
+  addMeal, addRecurring, lastAmount, addToDiary, deleteFood, saveFood, editRecurringDay, editRecurringFuture, removeRecurringFuture, saveRecipe,
   skipRecurringDay, clearRecurringDay, type Snapshot, type Write,
 } from '../src/core/ops.ts';
 import { dayTotals, type WithId } from '../src/core/macros.ts';
@@ -158,4 +158,49 @@ test('foods with no history, name-only changes and old versions change in place'
   const [w] = saveFood(s, 'oats', food('Oats', 390), '2026-11-28');
   assert.equal(w.id, 'oats');
   assert.equal((w.data as Food).replacedBy, 'oats2', 'still replaced');
+});
+
+test('a reviewed meal saves new and changed foods, then adds every item in order', () => {
+  const s = new Mem();
+  s.apply([
+    { table: 'foods', id: 'naan', data: food('Garlic naan', 90, 1, 'piece') },
+    { table: 'foods', id: 'rice', data: food('White rice', 130) },
+    { table: 'foods', id: 'fresh', data: food('Dal', 120) },
+    { table: 'diary', id: 'old', data: { date: '2026-12-01', foodId: 'naan', amount: 1, unit: 'piece', addedAt: 1 } },
+  ]);
+  const writes = s.apply(addMeal(s, '2026-12-08', [
+    { foodId: 'rice', food: null, amount: 150 },
+    { foodId: 'naan', food: food('Garlic naan', 262, 1, 'piece'), amount: 1 },
+    { foodId: 'fresh', food: food('Dal', 115), amount: 200 },
+    { foodId: null, food: food('Chicken tikka', 150), amount: 120 },
+  ], '2026-12-08'));
+  const naan = s.list('foods').find((f) => f.name === 'Garlic naan' && !f.replacedBy)!;
+  assert.notEqual(naan.id, 'naan', 'naan was eaten before, so its update is a new version');
+  assert.equal(s.get('foods', 'naan')!.replacedBy, naan.id);
+  assert.equal(s.get('foods', 'fresh')!.calories, 115, 'a food never eaten is changed in place');
+  const tikka = s.list('foods').find((f) => f.name === 'Chicken tikka')!;
+  const day = s.list('diary').filter((e) => e.date === '2026-12-08').sort((a, b) => a.addedAt - b.addedAt);
+  assert.deepEqual(day.map((e) => [e.foodId, e.amount]), [['rice', 150], [naan.id, 1], ['fresh', 200], [tikka.id, 120]]);
+  assert.equal(s.total('2026-12-01'), 90, 'the day already logged keeps the old naan');
+  assert.equal(s.total('2026-12-08'), 195 + 262 + 230 + 180);
+  assert.equal(writes.filter((w) => w.table === 'foods').length, 4);
+});
+
+test('the amount added last time, newest day first, then newest added; older versions count', () => {
+  const s = new Mem();
+  const d = (id: string, date: string, foodId: string, amount: number, addedAt: number, unit = 'g') =>
+    ({ table: 'diary' as const, id, data: { date, foodId, amount, unit, addedAt } });
+  s.apply([
+    { table: 'foods', id: 'milk', data: food('Milk', 42) },
+    { table: 'foods', id: 'egg', data: food('Egg', 72, 1, 'egg') },
+    { table: 'foods', id: 'oldmilk', data: { ...food('Milk', 40), replacedBy: 'milk' } },
+  ]);
+  assert.equal(lastAmount(s, 'milk'), null);
+  s.apply([d('a', '2026-12-01', 'oldmilk', 300, 1)]);
+  assert.equal(lastAmount(s, 'milk'), 300, "the old version's entry counts");
+  s.apply([d('b', '2026-12-08', 'milk', 250, 5), d('c', '2026-12-08', 'milk', 200, 3), d('e', '2026-12-09', 'egg', 2, 9, 'egg')]);
+  assert.equal(lastAmount(s, 'milk'), 250);
+  s.apply([d('f', '2026-12-09', 'milk', 1, 10, 'cup')]);
+  assert.equal(lastAmount(s, 'milk'), 250, 'an entry in another unit is skipped');
+  assert.equal(lastAmount(s, 'egg'), 2);
 });

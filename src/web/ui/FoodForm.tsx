@@ -13,7 +13,14 @@ const BLANK: Food = {
 };
 
 /** The fields and Save button, for use inside a tab or a sheet. */
-export function FoodFields(props: { foodId?: string; initial?: Partial<Food>; note?: string; onSaved: (id: string) => void }) {
+export function FoodFields(props: {
+  foodId?: string;
+  initial?: Partial<Food>;
+  note?: string;
+  onSaved?: (id: string) => void;
+  /** Hands back the food instead of saving it (the AI review saves everything at the end). */
+  onSubmit?: (food: Food) => void;
+}) {
   const editing = !!props.foodId;
   const start = { ...BLANK, ...props.initial };
   // Values show when editing or prefilled with macros; a new or scanned-but-unknown food starts empty.
@@ -42,9 +49,10 @@ export function FoodFields(props: { foodId?: string; initial?: Partial<Food>; no
       calories: macros.calories!, protein: macros.protein!, carbs: macros.carbs!, fat: macros.fat!, fiber: macros.fiber!,
       source: start.source,
     };
+    if (props.onSubmit) return props.onSubmit(food);
     const writes = saveFood(store, props.foodId ?? null, food);
     void store.commit(writes);
-    props.onSaved(writes[0].id);
+    props.onSaved?.(writes[0].id);
   };
 
   // Editing a food that's in the diary: say what a change does to the days already logged.
@@ -73,7 +81,7 @@ export function FoodFields(props: { foodId?: string; initial?: Partial<Food>; no
         <FloatField label="Fiber (g)" inputMode="decimal" value={f.fiber} onChange={set('fiber')} />
       </div>
       {start.barcode && <p className="muted small">Barcode {start.barcode}</p>}
-      <button className="wide" disabled={!valid} onClick={save}>Save</button>
+      <button className="wide" disabled={!valid} onClick={save}>{props.onSubmit ? 'Done' : 'Save'}</button>
     </div>
   );
 }
@@ -85,11 +93,12 @@ export function FoodForm(props: {
   title?: string;
   note?: string;
   onClose: () => void;
-  onSaved: (id: string) => void;
+  onSaved?: (id: string) => void;
+  onSubmit?: (food: Food) => void;
 }) {
   return (
     <Sheet title={props.title ?? (props.foodId ? 'Edit Food' : 'New Food')} onClose={props.onClose} tall>
-      <FoodFields foodId={props.foodId} initial={props.initial} note={props.note} onSaved={props.onSaved} />
+      <FoodFields foodId={props.foodId} initial={props.initial} note={props.note} onSaved={props.onSaved} onSubmit={props.onSubmit} />
     </Sheet>
   );
 }

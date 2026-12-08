@@ -149,6 +149,62 @@ export function saveFood(s: Snapshot, id: string | null, food: Food, today = loc
   return [...out, ...refreshRecipes(s, id, nid, food)];
 }
 
+/** One item of a meal to add: a saved food, optionally changed (`food`), or a new food (`foodId` null). */
+export interface MealItem {
+  foodId: string | null;
+  /** The food's numbers to save first: a new food, or a change to the saved one. Null adds it as saved. */
+  food: Food | null;
+  amount: number;
+}
+
+/**
+ * Adds a reviewed meal (the AI tab) to a day: saves each new or changed food (a change to a food
+ * with history makes a new version, as in `saveFood`), then adds the amount of it. Entries keep
+ * the meal's order.
+ */
+export function addMeal(s: Snapshot, date: string, items: MealItem[], today = localToday()): Write[] {
+  const view = overlay(s);
+  const out: Write[] = [];
+  const apply = (w: Write[]) => { view.apply(w); out.push(...w); };
+  for (const item of items) {
+    let id = item.foodId;
+    if (item.food) {
+      const writes = saveFood(view, id, item.food, today);
+      apply(writes);
+      id = writes[0].id;
+    }
+    if (id) apply(addToDiary(view, date, id, item.amount));
+  }
+  const now = Date.now();
+  let n = 0;
+  return out.map((w) => (w.table === 'diary' && w.data ? { ...w, data: { ...(w.data as DiaryEntry), addedAt: now + n++ } } : w));
+}
+
+/** A snapshot with some writes applied on top, for actions that build on their own changes. */
+function overlay(s: Snapshot): Snapshot & { apply(writes: Write[]): void } {
+  const changed = new Map<string, Write>();
+  const k = (table: string, id: string) => `${table}/${id}`;
+  return {
+    apply(writes) { for (const w of writes) changed.set(k(w.table, w.id), w); },
+    get(table, id) {
+      const w = changed.get(k(table, id));
+      return w ? ((w.data ?? undefined) as never) : s.get(table, id);
+    },
+    list(table) {
+      const out = [];
+      for (const r of s.list(table)) {
+        const w = changed.get(k(table, r.id));
+        if (!w) out.push(r);
+        else if (w.data) out.push({ ...w.data, id: r.id });
+      }
+      for (const w of changed.values()) {
+        if (w.table === table && w.data && !s.get(table, w.id)) out.push({ ...w.data, id: w.id });
+      }
+      return out as never;
+    },
+  };
+}
+
 /** Recipes using food `id` now use `food` (saved as `nid`), and their totals follow. */
 function refreshRecipes(s: Snapshot, id: string, nid: string, food: Food): Write[] {
   const out: Write[] = [];
@@ -219,6 +275,23 @@ export function addDays(date: string, days: number): string {
 export function localToday(now = new Date()): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+}
+
+/**
+ * How much of a food was added last time (the newest diary entry, by day and then by when it was
+ * added), to start the amount at. Entries of an older version of the food count, if in the same unit.
+ * Null when it was never added (a recipe never is: it adds its ingredients).
+ */
+export function lastAmount(s: Snapshot, foodId: string): number | null {
+  const food = s.get('foods', foodId);
+  if (!food) return null;
+  let best: DiaryEntry | null = null;
+  for (const e of s.list('diary')) {
+    if (e.foodId !== foodId && s.get('foods', e.foodId)?.replacedBy !== foodId) continue;
+    if (e.unit !== food.unit || !(e.amount > 0)) continue;
+    if (!best || e.date > best.date || (e.date === best.date && e.addedAt > best.addedAt)) best = e;
+  }
+  return best ? best.amount : null;
 }
 
 /** When each food was last in the diary (for "recently used first"). */

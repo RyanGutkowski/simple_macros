@@ -34,8 +34,26 @@ changing the numbers of a food that's already in the diary makes a new version (
 `ops.ts`). Past days keep the old version, which is marked `replacedBy` and hidden from lists, search,
 barcode matches and AI. Recurring entries switch to the new version from today, and recipes switch
 to it and recalculate. A food that was never eaten, or a change to the name only, is edited in place.
-AI entries send Claude your foods' names and units but not their numbers. A matched food then shows
-your saved numbers next to Claude's own estimate, with a button to use Claude's.
+
+Adding a food starts at the amount you added last time (in the same unit, older versions included),
+or at its base amount if you never have.
+
+## AI entries
+
+The AI tab sends Claude the description or photo plus all your current foods, with their servings,
+numbers and how often you eat them, so it can reuse a food instead of making a duplicate. Each item
+comes back as one of three (`src/server/ai.ts`), with a one-line reason, and the review screen
+(`src/web/ui/AiReview.tsx`) shows them all at once:
+
+- **Saved food**: one of your foods, unchanged.
+- **Update**: one of your foods whose numbers Claude thinks are wrong (calories that don't fit the
+  macros, or more than ~20% off typical values), with its numbers instead. Shows old and new; a food
+  already in the diary gets a new version. Small differences and recipes are never updates.
+- **New food**: saved under a plain, reusable name with a reusable serving (100 g, 1 slice, a label's).
+
+Each card keeps the food's serving ("In your foods · per 100 g") apart from what's eaten ("Today:
+150 g"). Any item can be edited, matched to another saved food, or removed. Nothing is saved until
+**Add**, which saves the foods and adds every item at once (`addMeal` in `ops.ts`).
 
 ## How sync works
 
