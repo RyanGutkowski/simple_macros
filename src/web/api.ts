@@ -77,6 +77,9 @@ export type ItemKind = 'use' | 'update' | 'new';
  */
 export interface EstimateItem extends ItemMacros {
   name: string;
+  brand?: string | null;
+  /** Saved foods Claude considered and rejected, with why. */
+  alternatives?: { foodId: string; why: string }[];
   kind: ItemKind;
   reason: string;
   foodId: string | null;

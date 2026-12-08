@@ -34,8 +34,12 @@ export type ItemKind = 'use' | 'update' | 'new';
  * what's saved to the foods); the diary side is `amount` of that same unit, eaten today.
  */
 export interface EstimateItem extends ItemMacros {
-  /** Claude's name for it (a new food is saved under this name). */
+  /** Claude's name for it (a new food is saved under this name), without the brand. */
   name: string;
+  /** The brand, when a package or the words show one (a new food is saved with it). */
+  brand: string | null;
+  /** Saved foods Claude considered and rejected for this item, with why: one tap uses one instead. */
+  alternatives: Alternative[];
   kind: ItemKind;
   /** Why this food: the match, the update, or why it's new. */
   reason: string;
@@ -48,6 +52,11 @@ export interface EstimateItem extends ItemMacros {
   saved: ItemMacros | null;
   /** How much was eaten, in `servingUnit`. */
   amount: number;
+}
+
+export interface Alternative {
+  foodId: string;
+  why: string;
 }
 
 export interface Estimate {
@@ -67,9 +76,23 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['name', 'foodId', 'action', 'reason', 'servingAmount', 'servingUnit', 'calories', 'protein', 'carbs', 'fat', 'fiber', 'amount', 'amountUnit'],
+        required: ['name', 'brand', 'foodId', 'action', 'alternatives', 'reason', 'servingAmount', 'servingUnit', 'calories', 'protein', 'carbs', 'fat', 'fiber', 'amount', 'amountUnit'],
         properties: {
-          name: { type: 'string', description: 'Plain, reusable food name' },
+          name: { type: 'string', description: 'Plain, reusable food name, without the brand' },
+          brand: { type: 'string', description: 'Brand if a package or the words show one, else ""' },
+          alternatives: {
+            type: 'array',
+            description: 'Saved foods considered and rejected for this item (at most 2), or empty',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['foodId', 'why'],
+              properties: {
+                foodId: { type: 'string' },
+                why: { type: 'string', description: 'A few words on why it is not this one' },
+              },
+            },
+          },
           foodId: { type: 'string', description: 'id of the saved food used, or "" for a new food' },
           action: { type: 'string', enum: ['use', 'update', 'new'] },
           reason: { type: 'string', description: 'One short sentence: why this saved food, why its numbers need updating, or why it is new' },
@@ -104,6 +127,14 @@ For each item choose an action:
   different label. Updating is rare; small differences are not worth it.
 - "new": nothing saved fits. Name it as a plain, reusable food ("Chicken breast, grilled",
   "White rice, cooked"), not as this meal.
+
+name is the food without its brand; put a brand shown on a package or in the words in brand
+("Vermont white cheddar" and "Boar's Head"), else brand is "".
+
+alternatives are saved foods that came close but you rejected for this item, at most 2, each with
+a few words on why it isn't the one ("hatch chile variety, not plain"). Only real near misses: the
+same kind of food in another variety, brand or preparation. Leave it empty when nothing came close.
+The person can pick one instead with one tap, so this is how they catch a match you missed.
 
 reason is one short sentence the person reads: for "use" what made it a match, for "update" what
 is wrong with the saved numbers and what yours are based on, for "new" why nothing saved fits.
@@ -220,6 +251,13 @@ export function cleanEstimate(raw: unknown, foods: Map<string, Food>, model: AiM
     let amount = eaten(x);
     if (!amount || !name) continue;
     const food = typeof x.foodId === 'string' && x.foodId ? foods.get(x.foodId) : undefined;
+    const brand = text(x.brand, 80) || null;
+    const alternatives: Alternative[] = [];
+    for (const a of Array.isArray(x.alternatives) ? (x.alternatives as Record<string, unknown>[]) : []) {
+      const id = typeof a?.foodId === 'string' ? a.foodId : '';
+      if (!foods.has(id) || foods.get(id)!.source === 'import' || id === x.foodId || alternatives.some((b) => b.foodId === id) || alternatives.length >= 2) continue;
+      alternatives.push({ foodId: id, why: text(a.why, 120) });
+    }
     let serving = num(x.servingAmount);
     let servingUnit = text(x.servingUnit, 30);
     const m = MACROS.map((k) => num(x[k]));
@@ -229,7 +267,7 @@ export function cleanEstimate(raw: unknown, foods: Map<string, Food>, model: AiM
       if (m.some((v) => v === null)) continue;
       if (!serving) { serving = amount; servingUnit ||= text(x.unit, 30) || 'g'; }
       items.push({
-        name, kind: 'new', reason: reason || 'No saved food matches.', foodId: null,
+        name, brand, alternatives, kind: 'new', reason: reason || 'No saved food matches.', foodId: null,
         serving, servingUnit: servingUnit || 'g', saved: null, amount,
         calories: m[0]!, protein: m[1]!, carbs: m[2]!, fat: m[3]!, fiber: m[4]!,
       });
@@ -251,7 +289,7 @@ export function cleanEstimate(raw: unknown, foods: Map<string, Food>, model: AiM
       reason = '';
     }
     items.push({
-      name, kind, foodId: x.foodId as string,
+      name, brand, alternatives, kind, foodId: x.foodId as string,
       reason: reason || (kind === 'update' ? "Claude's estimate differs from the saved numbers." : `Matches your saved "${food.name}".`),
       serving: food.baseAmount, servingUnit: food.unit, saved, amount, ...mine,
     });

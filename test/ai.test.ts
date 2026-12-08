@@ -27,7 +27,7 @@ test('candidates are every current saved food, word matches first, with their nu
 });
 
 const item = (x: Record<string, unknown>) => ({
-  name: 'x', foodId: '', action: 'new', reason: '', servingAmount: 100, servingUnit: 'g',
+  name: 'x', brand: '', alternatives: [], foodId: '', action: 'new', reason: '', servingAmount: 100, servingUnit: 'g',
   calories: 100, protein: 1, carbs: 1, fat: 1, fiber: 0, amount: 100, amountUnit: x.servingUnit ?? 'g', ...x,
 });
 
@@ -70,7 +70,21 @@ test('items come back as use, update or new, with the food serving apart from th
   assert.equal(est.items[0].reason, 'Your usual eggs.');
   assert.equal(est.items[2].reason, 'Matches your saved "FAIRLIFE FAT FREE MILK".', "a dropped update's reason doesn't stay");
   assert.equal(est.items[4].saved, null);
+  assert.equal(est.items[0].brand, null);
   assert.equal(est.note, 'Assumed butter for cooking.');
+});
+
+test('a brand comes apart from the name, and near misses are real saved foods, at most two', () => {
+  const est = cleanEstimate({ note: '', items: [item({
+    name: 'Vermont white cheddar', brand: " Boar's Head ",
+    alternatives: [
+      { foodId: 'milk', why: 'not cheese' }, { foodId: 'nope', why: 'gone' }, { foodId: 'milk', why: 'again' },
+      { foodId: 'egg', why: 'x' }, { foodId: 'toast', why: 'y' },
+    ],
+  })] }, new Map(foods.map((f) => [f.id, f])), 'haiku');
+  assert.equal(est.items[0].name, 'Vermont white cheddar');
+  assert.equal(est.items[0].brand, "Boar's Head");
+  assert.deepEqual(est.items[0].alternatives, [{ foodId: 'milk', why: 'not cheese' }, { foodId: 'egg', why: 'x' }]);
 });
 
 test('the endpoint needs a token, checks input, and reports Claude errors', async () => {

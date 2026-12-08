@@ -7,7 +7,8 @@
 // - NEW FOOD: saved to your foods.
 //
 // The food line is per the food's serving (what's saved); the "Today" line is the amount eaten,
-// which can be changed here. Any item can be edited, matched to a different saved food, or removed.
+// which can be changed here. Saved foods Claude considered but rejected show under "Close, but not
+// picked", one tap to use instead. Any item can be edited, matched to another saved food, or removed.
 // Nothing is saved until "Add", which saves the foods and adds every item at once.
 
 import { useState } from 'react';
@@ -44,7 +45,7 @@ function differs(a: ItemMacros, b: ItemMacros): boolean {
 
 function newFood(est: EstimateItem): Food {
   return {
-    name: est.name, brand: null, barcode: null, baseAmount: est.serving, unit: est.servingUnit,
+    name: est.name, brand: est.brand ?? null, barcode: null, baseAmount: est.serving, unit: est.servingUnit,
     ...numbersOf(est), source: 'ai',
   };
 }
@@ -87,6 +88,12 @@ export function AiReview(props: { items: EstimateItem[]; note: string; model: st
     props.onAdded();
   };
 
+  /** The item is this saved food instead, as it is; the amount stays if it's in the same unit. */
+  const pick = (r: Row, f: Food & { id: string }, why: string) => {
+    const sameUnit = f.unit.toLowerCase() === (foodOf(r)?.unit ?? r.est.servingUnit).toLowerCase();
+    update(r.key, { kind: 'use', foodId: f.id, food: null, why, amount: sameUnit ? r.amount : num(f.baseAmount) });
+  };
+
   const editRow = editing === null ? undefined : rows.find((r) => r.key === editing);
   const matchRow = matching === null ? undefined : rows.find((r) => r.key === matching);
 
@@ -113,6 +120,7 @@ export function AiReview(props: { items: EstimateItem[]; note: string; model: st
             }}
             onEdit={() => setEditing(r.key)}
             onMatch={() => setMatching(r.key)}
+            onPick={(f, why) => pick(r, f, why)}
             onRemove={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
           />
         ))}
@@ -146,14 +154,7 @@ export function AiReview(props: { items: EstimateItem[]; note: string; model: st
         <MatchSheet
           row={matchRow}
           onClose={() => setMatching(null)}
-          onPick={(f) => {
-            setMatching(null);
-            const sameUnit = f.unit.toLowerCase() === matchRow.est.servingUnit.toLowerCase();
-            update(matchRow.key, {
-              kind: 'use', foodId: f.id, food: null, why: 'You picked this saved food.',
-              amount: sameUnit ? matchRow.amount : num(f.baseAmount),
-            });
-          }}
+          onPick={(f) => { setMatching(null); pick(matchRow, f, 'You picked this saved food.'); }}
           onNew={() => {
             setMatching(null);
             update(matchRow.key, { kind: 'new', foodId: null, food: newFood(matchRow.est), why: 'You chose to save it as a new food.' });
@@ -173,6 +174,7 @@ function ItemCard(props: {
   onKind: (k: 'use' | 'update') => void;
   onEdit: () => void;
   onMatch: () => void;
+  onPick: (f: Food & { id: string }, why: string) => void;
   onRemove: () => void;
 }) {
   const { row: r } = props;
@@ -182,6 +184,16 @@ function ItemCard(props: {
   const history = saved && r.kind === 'update' && foodHasHistory(store, r.foodId!, props.today);
   // Claude's own numbers for this saved food, when it was Claude's match and they're worth offering.
   const claudeDiffers = saved && r.foodId === r.est.foodId && r.est.saved && differs(numbersOf(r.est), numbersOf(saved));
+
+  // Near misses: saved foods Claude considered and rejected, and Claude's own pick once you've
+  // picked another. One tap uses one instead, which is how a missed match gets caught.
+  const near = [
+    ...(r.est.foodId && r.est.foodId !== r.foodId ? [{ foodId: r.est.foodId, why: "Claude's pick" }] : []),
+    ...(r.est.alternatives ?? []),
+  ]
+    .filter((a, i, all) => a.foodId !== r.foodId && all.findIndex((b) => b.foodId === a.foodId) === i)
+    .map((a) => ({ ...a, food: store.get('foods', a.foodId) }))
+    .filter((a): a is typeof a & { food: Food } => !!a.food && !a.food.replacedBy);
 
   const badge = r.kind === 'new' ? 'New food' : r.kind === 'use' ? 'Saved food' : history ? 'Update · new version' : 'Update saved food';
   const effect = r.kind === 'new'
@@ -223,9 +235,26 @@ function ItemCard(props: {
         {props.amount !== null && <span className="muted small">{line(scaled(food, props.amount))}</span>}
       </div>
 
+      {near.length > 0 && (
+        <div className="ai-block">
+          <span className="ai-label">{r.kind === 'new' ? 'Close, but not picked' : 'Also close'}</span>
+          {near.map((a) => (
+            <div key={a.foodId} className="ai-near">
+              <div className="ai-near-text">
+                <span>{a.food.name}{a.food.brand ? <span className="muted"> · {a.food.brand}</span> : null}</span>
+                <span className="muted small">
+                  {a.why ? `${a.why} · ` : ''}{Math.round(a.food.calories)} kcal per {num(a.food.baseAmount)} {a.food.unit}
+                </span>
+              </div>
+              <button className="outline" onClick={() => props.onPick({ ...a.food, id: a.foodId }, `You picked your saved "${a.food.name}".`)}>Use</button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="ai-item-actions">
         <button className="outline" onClick={props.onEdit}>Edit food</button>
-        <button className="outline" onClick={props.onMatch}>{r.kind === 'new' ? 'Use a saved food' : 'Change match'}</button>
+        <button className="link" onClick={props.onMatch}>{r.kind === 'new' ? 'Search my foods' : 'Change match'}</button>
       </div>
     </div>
   );

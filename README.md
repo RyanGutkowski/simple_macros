@@ -50,6 +50,10 @@ comes back as one of three (`src/server/ai.ts`), with a one-line reason, and the
   macros, or more than ~20% off typical values), with its numbers instead. Shows old and new; a food
   already in the diary gets a new version. Small differences and recipes are never updates.
 - **New food**: saved under a plain, reusable name with a reusable serving (100 g, 1 slice, a label's).
+  The brand goes in its own field, not the name.
+
+Under each item, saved foods Claude considered but rejected ("Close, but not picked") show with the
+reason and a **Use** button, so a match Claude missed takes one tap to fix.
 
 Each card keeps the food's serving ("In your foods · per 100 g") apart from what's eaten ("Today:
 150 g"). Any item can be edited, matched to another saved food, or removed. Nothing is saved until
