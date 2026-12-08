@@ -3,3 +3,5 @@ dist
 data
 .git
 macro-backup-*.json
+claude-token.env
+*.csv

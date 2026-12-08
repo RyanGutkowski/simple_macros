@@ -4,3 +4,7 @@ data/
 *.log
 # Exports from the old Android app hold personal data; never commit them.
 macro-backup-*.json
+
+# Local setup: Claude token and old CSV exports (personal data).
+claude-token.env
+*.csv

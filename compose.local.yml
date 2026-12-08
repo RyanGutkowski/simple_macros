@@ -1,0 +1,23 @@
+# Runs Macros on this computer. Data lives in ./data (macros.db). Reached from devices through
+# `tailscale serve` (HTTPS) -> 127.0.0.1:8775; the port is published on localhost only.
+services:
+  macros:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    image: macros:local
+    container_name: macros
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:8775:8775
+    volumes:
+      - ./data:/data
+    # Claude Pro token for AI entries (CLAUDE_CODE_OAUTH_TOKEN=...), from `claude setup-token`.
+    env_file:
+      - path: ./claude-token.env
+        required: false
+    environment:
+      TZ: America/New_York
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

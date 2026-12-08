@@ -1,6 +1,5 @@
 # syntax=docker/dockerfile:1
-# Macros' image (docs/deployment.md). Built on laptop-server by deploy/auto-deploy.sh from the commit
-# on main it deploys.
+# Macros' image. Built and run by compose.local.yml (see "Running on this computer" in README.md).
 
 # 0. The server's own packages only. Cached until package-lock.json changes, so deploys never have
 #    to delete the build tools (`npm prune` took ~40 s of every deploy on this disk).
@@ -35,7 +34,7 @@ COPY --from=build /build/src ./src
 COPY --from=build /build/dist ./web
 USER node
 # Claude Code for AI entries (`claude -p`). It signs in with CLAUDE_CODE_OAUTH_TOKEN from the
-# server's shared token file (docker-compose.yml); its own config is throwaway.
+# token file that compose.local.yml loads (claude-token.env); its own config is throwaway.
 RUN curl -fsSL https://claude.ai/install.sh | bash
 ENV PATH=/home/node/.local/bin:$PATH CLAUDE_BIN=/home/node/.local/bin/claude DISABLE_AUTOUPDATER=1     MACROS_DATA=/data NODE_ENV=production
 EXPOSE 8775

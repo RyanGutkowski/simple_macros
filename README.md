@@ -1,9 +1,25 @@
 # Macros
 
-Macro and weight tracking: an offline-first PWA, with a sync server on laptop-server. It replaces the
+Macro and weight tracking: an offline-first PWA, with a sync server. It replaces the
 Android app in `AndroidStudioProjects\SimpleMacroTracking`, whose data comes over through that app's
-**Export All Data (JSON)** file. The plan is in [docs/plan.md](docs/plan.md); how it runs on the server is in
-[docs/deployment.md](docs/deployment.md).
+**Export All Data (JSON)** file. The original plan is in [docs/plan.md](docs/plan.md).
+
+## Running on this computer
+
+The server runs in Docker from [compose.local.yml](compose.local.yml), restarts on its own after a
+reboot, and listens on 127.0.0.1:8775 only. Phones reach it over Tailscale at
+https://ltserver.tailfc66c4.ts.net:9443 (`tailscale serve --bg --https=9443 http://127.0.0.1:8775`).
+
+- Database: `data/macros.db` (never commit it).
+- AI entries: `claude-token.env` holds `CLAUDE_CODE_OAUTH_TOKEN=...` from
+  `docker exec -it macros claude setup-token` (a Claude Pro token, lasts about a year). After
+  changing it: `docker compose -f compose.local.yml up -d --force-recreate`.
+- Update after pulling changes: `git pull && docker compose -f compose.local.yml up -d --build`
+  (the build type-checks and runs the tests; if it fails, the running container is left alone).
+- Pair a device: `docker exec macros macros pairing-code` (15 minutes, works once).
+- Backups: `~/.local/bin/macros-backup` runs daily at 3 AM (cron) and keeps 14 copies in
+  `~/backups/macros/`. To restore: `docker compose -f compose.local.yml down`, copy a backup over
+  `data/macros.db`, then `docker compose -f compose.local.yml up -d`.
 
 ## Layout
 
