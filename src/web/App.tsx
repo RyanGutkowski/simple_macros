@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { localToday } from '../core/ops.ts';
 import { store } from './store.ts';
+import { useBackClose } from './back.ts';
 import { isSyncing, onSyncState, OFFLINE, UNREACHABLE } from './sync.ts';
 import { useStore } from './util.ts';
 import { Diary } from './ui/Diary.tsx';
@@ -23,6 +24,8 @@ export function App() {
   const [tab, setTab] = useState<Tab>('diary');
   const [date, setDate] = useState(localToday);
   const [, setPaired] = useState(0);
+  // Back from another tab goes to the Diary before it leaves the app.
+  useBackClose(() => setTab('diary'), tab !== 'diary');
 
   // Coming back to the app on a later day shows the new today.
   useEffect(() => {

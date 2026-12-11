@@ -2,9 +2,12 @@
 // inputs whose label floats up once there's a value, and uppercase action buttons.
 
 import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useBackClose } from '../back.ts';
 
 export function Sheet(props: { title?: string; onClose: () => void; children: ReactNode; tall?: boolean; flush?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // The phone's back button closes the sheet on top, like Escape.
+  useBackClose(props.onClose);
   useEffect(() => {
     // Only the sheet on top closes (one sheet can open another, e.g. in the AI review).
     const onKey = (e: KeyboardEvent) => {
