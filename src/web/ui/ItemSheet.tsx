@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import { scaled } from '../../core/macros.ts';
-import { addRecurring, addToDiary, ingredientsOf, removeDiary, setDiaryAmount } from '../../core/ops.ts';
+import { addRecurring, addToDiary, ingredientsOf, lastAmount, removeDiary, setDiaryAmount } from '../../core/ops.ts';
 import type { DiaryEntry } from '../../core/types.ts';
 import type { WithId } from '../../core/macros.ts';
 import { store } from '../store.ts';
@@ -18,7 +18,7 @@ export function ItemSheet(props: {
   date: string;
   /** Set when changing an existing diary entry. */
   entry?: WithId<DiaryEntry>;
-  /** Amount to start at when adding (default: the food's base amount). */
+  /** Amount to start at when adding (default: the amount added last time, else the food's base amount). */
   amount?: number;
   onClose: () => void;
   /** After adding (the add flow closes itself too). */
@@ -26,7 +26,7 @@ export function ItemSheet(props: {
 }) {
   const s = useStore();
   const food = s.get('foods', props.foodId);
-  const [amount, setAmount] = useState(() => num(props.entry?.amount ?? props.amount ?? food?.baseAmount ?? 1));
+  const [amount, setAmount] = useState(() => num(props.entry?.amount ?? props.amount ?? lastAmount(s, props.foodId) ?? food?.baseAmount ?? 1));
   const [editFood, setEditFood] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 

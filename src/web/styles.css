@@ -374,7 +374,33 @@ code { background: var(--raised); padding: 1px 5px; border-radius: 4px; font-siz
 .pair pre { background: var(--surface); border: 1px solid var(--border); padding: 10px; border-radius: 10px; overflow-x: auto; }
 .skip { margin-top: 12px; }
 
-/* AI review: a matched food's saved numbers next to Claude's. */
-.compare { border: 1px solid var(--line, #333); border-radius: 12px; padding: 10px 12px; margin: 8px 0 12px; }
-.compare p { margin: 4px 0; }
-.compare button { margin-top: 8px; }
+/* AI review: one card per item, labelled by what happens to the food. */
+.ai-review .cards { margin: 10px 0 14px; }
+.ai-item { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-left: 4px solid var(--line); }
+.ai-item.use { border-left-color: var(--green); }
+.ai-item.update { border-left-color: var(--orange); }
+.ai-item.new { border-left-color: #3d8bff; }
+.ai-item-top { display: flex; align-items: center; justify-content: space-between; margin: -4px -8px -4px 0; }
+.ai-item-top .icon { font-size: 18px; color: var(--muted); padding: 4px 8px; }
+.kind { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; }
+.kind.use { color: var(--green); background: var(--green-dim); }
+.kind.update { color: var(--orange); background: var(--orange-dim); }
+.kind.new { color: #7fb2ff; background: #0f2240; }
+.ai-item-name { font-size: 17px; }
+.ai-why { margin: 0; font-size: 14px; color: #cfcfcf; font-style: italic; }
+.ai-block { display: flex; flex-direction: column; gap: 3px; font-size: 14px; padding-top: 8px; border-top: 1px solid var(--border); }
+.ai-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+.ai-block .was { color: var(--muted); text-decoration: line-through; }
+.ai-today { display: flex; align-items: center; gap: 12px; }
+.ai-today .ff { flex: 1; margin: 0; }
+.ai-today-kcal { color: var(--green); font-weight: 700; font-size: 17px; white-space: nowrap; }
+.ai-item-actions { display: flex; gap: 10px; margin-top: 4px; }
+.ai-item-actions button { flex: 1; padding: 10px 6px; font-size: 14px; border-radius: 10px; }
+.ai-item-actions { align-items: center; }
+.ai-item-actions button.link { flex: 0 0 auto; padding: 10px 8px; }
+.ai-near { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.ai-near-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ai-near button { padding: 8px 16px; font-size: 14px; border-radius: 10px; flex-shrink: 0; }
+button.link.left { align-self: flex-start; padding: 4px 0; text-align: left; }
+.ai-total { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+.ai-total b { color: var(--text); margin-right: 6px; }

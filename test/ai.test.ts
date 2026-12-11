@@ -15,38 +15,76 @@ const foods = [
   food('hidden', 'Egg salad import', 1, 100, 'g', 'import'),
 ];
 
-test('candidates are saved foods sharing words with the description, not imported ones', () => {
+test('candidates are every current saved food, word matches first, with their numbers', () => {
   const picked = candidateFoods('2 eggs and toast', foods, [{ date: '2026-11-27', foodId: 'milk', amount: 1, unit: 'g', addedAt: 1 }]);
   assert.deepEqual(picked.map((f) => f.id), ['egg', 'toast', 'milk']);
-  assert.match(buildPrompt('2 eggs', picked), /id egg: Egg, large, in egg; never eaten/);
-  assert.doesNotMatch(buildPrompt('2 eggs', picked), /kcal/, "saved numbers aren't sent, so Claude's estimate is its own");
+  assert.deepEqual(candidateFoods('', foods, []).map((f) => f.id).sort(), ['egg', 'milk', 'toast'], 'a photo without words still sees every food');
+  assert.match(buildPrompt('2 eggs', picked), /id egg: Egg, large; per 1 egg: 72 kcal, P 10, C 20, F 5, fiber 1; never eaten/);
   const diary = [1, 2, 3].map((n) => ({ date: '2026-11-2' + n, foodId: 'milk', amount: 1, unit: 'g', addedAt: n }));
-  assert.match(buildPrompt('milk', picked, diary), /FAIRLIFE FAT FREE MILK.*eaten 3 times, last 2026-11-23/);
+  assert.match(buildPrompt('milk', picked, diary), /FAIRLIFE FAT FREE MILK; per 240 g: .*eaten 3 times, last 2026-11-23/);
+  const label = { ...food('bar', 'Protein bar', 200, 1, 'bar'), source: 'barcode' as const };
+  assert.match(buildPrompt('bar', [label]), /Protein bar, label; per 1 bar/);
 });
 
-test("matched items keep Claude's estimate with the saved numbers alongside; new ones keep the estimate", () => {
+const item = (x: Record<string, unknown>) => ({
+  name: 'x', brand: '', alternatives: [], foodId: '', action: 'new', reason: '', servingAmount: 100, servingUnit: 'g',
+  calories: 100, protein: 1, carbs: 1, fat: 1, fiber: 0, amount: 100, amountUnit: x.servingUnit ?? 'g', ...x,
+});
+
+test('items come back as use, update or new, with the food serving apart from the amount eaten', () => {
+  const recipe = { ...food('stew', 'Beef stew', 300, 1, 'bowl'), source: 'recipe' as const };
   const est = cleanEstimate({
     note: 'Assumed butter for cooking.',
     items: [
-      { name: 'eggs', foodId: 'egg', amount: 2, unit: 'whatever', calories: 156, protein: 12.6, carbs: 1.1, fat: 10.6, fiber: 0 },
-      { name: 'toast', foodId: 'toast', amount: 1, unit: 'slice', calories: -1, protein: 0, carbs: 0, fat: 0, fiber: 0 },
-      { name: 'Butter', foodId: '', amount: 10, unit: 'g', calories: 71.7, protein: 0.1, carbs: 0, fat: 8.1, fiber: 0 },
-      { name: 'ghost', foodId: 'nope', amount: 1, unit: 'g', calories: -5, protein: 0, carbs: 0, fat: 0, fiber: 0 },
-      { name: '', foodId: '', amount: 1, unit: 'g', calories: 1, protein: 0, carbs: 0, fat: 0, fiber: 0 },
+      // use: a match; Claude's numbers are per 2 eggs, rescaled to the food's 1-egg serving.
+      item({ name: 'eggs', foodId: 'egg', action: 'use', reason: 'Your usual eggs.', servingAmount: 2, servingUnit: 'egg', calories: 146, protein: 20, carbs: 40, fat: 10, fiber: 2, amount: 2 }),
+      // update: the saved toast is far off.
+      item({ name: 'toast', foodId: 'toast', action: 'update', reason: 'Saved calories are too low for sourdough.', servingAmount: 1, servingUnit: 'slice', calories: 190, protein: 7, carbs: 36, fat: 1.5, fiber: 2, amount: 2 }),
+      // update that isn't different enough: becomes use.
+      item({ name: 'milk', foodId: 'milk', action: 'update', reason: 'tweak', servingAmount: 240, servingUnit: 'g', calories: 80.5, protein: 10, carbs: 20, fat: 5, fiber: 1, amount: 240 }),
+      // a recipe is never updated.
+      item({ name: 'stew', foodId: 'stew', action: 'update', servingAmount: 1, servingUnit: 'bowl', calories: 500, amount: 1 }),
+      // new: a reusable serving, eaten amount apart.
+      item({ name: 'Butter', reason: 'No butter saved.', servingAmount: 100, servingUnit: 'g', calories: 717, protein: 0.9, carbs: 0.1, fat: 81, fiber: 0, amount: 10 }),
+      // a match in another unit can't be compared: used as saved, one serving.
+      item({ name: 'milk', foodId: 'milk', action: 'update', servingAmount: 1, servingUnit: 'cup', calories: 200, amount: 1 }),
+      // a count of servings converts to the unit; another unit is one serving.
+      item({ name: 'Rice', servingAmount: 100, servingUnit: 'g', amount: 1.5, amountUnit: 'servings' }),
+      item({ name: 'Oil', servingAmount: 1, servingUnit: 'tbsp', amount: 5, amountUnit: 'ml' }),
+      item({ name: 'ghost', foodId: 'nope', calories: -5 }),
+      item({ name: '' }),
     ],
-  }, new Map(foods.map((f) => [f.id, f])), 'haiku');
-  assert.deepEqual(est.items, [
-    {
-      name: 'Egg, large', foodId: 'egg', amount: 2, unit: 'egg', calories: 156, protein: 12.6, carbs: 1.1, fat: 10.6, fiber: 0,
-      saved: { calories: 144, protein: 20, carbs: 40, fat: 10, fiber: 2 },
-    },
-    {
-      name: 'Sourdough toast', foodId: 'toast', amount: 1, unit: 'slice', calories: 120, protein: 10, carbs: 20, fat: 5, fiber: 1,
-      saved: { calories: 120, protein: 10, carbs: 20, fat: 5, fiber: 1 },
-    },
-    { name: 'Butter', foodId: null, saved: null, amount: 10, unit: 'g', calories: 71.7, protein: 0.1, carbs: 0, fat: 8.1, fiber: 0 },
+  }, new Map([...foods, recipe].map((f) => [f.id, f])), 'haiku');
+  assert.deepEqual(est.items.map((i) => [i.kind, i.foodId, i.serving, i.servingUnit, i.amount, i.calories]), [
+    ['use', 'egg', 1, 'egg', 2, 73],
+    ['update', 'toast', 1, 'slice', 2, 190],
+    ['use', 'milk', 240, 'g', 240, 80.5],
+    ['use', 'stew', 1, 'bowl', 1, 500],
+    ['new', null, 100, 'g', 10, 717],
+    ['use', 'milk', 240, 'g', 240, 80],
+    ['new', null, 100, 'g', 150, 100],
+    ['new', null, 1, 'tbsp', 1, 100],
   ]);
+  assert.deepEqual(est.items[1].saved, { calories: 120, protein: 10, carbs: 20, fat: 5, fiber: 1 });
+  assert.equal(est.items[1].reason, 'Saved calories are too low for sourdough.');
+  assert.equal(est.items[0].reason, 'Your usual eggs.');
+  assert.equal(est.items[2].reason, 'Matches your saved "FAIRLIFE FAT FREE MILK".', "a dropped update's reason doesn't stay");
+  assert.equal(est.items[4].saved, null);
+  assert.equal(est.items[0].brand, null);
   assert.equal(est.note, 'Assumed butter for cooking.');
+});
+
+test('a brand comes apart from the name, and near misses are real saved foods, at most two', () => {
+  const est = cleanEstimate({ note: '', items: [item({
+    name: 'Vermont white cheddar', brand: " Boar's Head ",
+    alternatives: [
+      { foodId: 'milk', why: 'not cheese' }, { foodId: 'nope', why: 'gone' }, { foodId: 'milk', why: 'again' },
+      { foodId: 'egg', why: 'x' }, { foodId: 'toast', why: 'y' },
+    ],
+  })] }, new Map(foods.map((f) => [f.id, f])), 'haiku');
+  assert.equal(est.items[0].name, 'Vermont white cheddar');
+  assert.equal(est.items[0].brand, "Boar's Head");
+  assert.deepEqual(est.items[0].alternatives, [{ foodId: 'milk', why: 'not cheese' }, { foodId: 'egg', why: 'x' }]);
 });
 
 test('the endpoint needs a token, checks input, and reports Claude errors', async () => {
@@ -57,7 +95,7 @@ test('the endpoint needs a token, checks input, and reports Claude errors', asyn
     runClaude: async (model, _system, prompt) => {
       seen = `${model}|${prompt}`;
       if (prompt.includes('explode')) throw new Error("Claude isn't signed in on the server");
-      return { note: '', items: [{ name: 'Apple', foodId: '', amount: 182, unit: 'g', calories: 95, protein: 0.5, carbs: 25, fat: 0.3, fiber: 4.4 }] };
+      return { note: '', items: [item({ name: 'Apple', calories: 52, amount: 182 })] };
     },
   });
   const post = (body: unknown, auth = true) => app.request('/api/ai/estimate', {
@@ -89,7 +127,7 @@ test('a photo goes to Claude with optional words, and bad photos are refused', a
   const app = createApp(store, {
     runClaude: async (_m, _s, prompt, _schema, photo) => {
       seen = { prompt, photo };
-      return { note: '', items: [{ name: 'Pizza', foodId: '', amount: 120, unit: 'g', calories: 300, protein: 12, carbs: 35, fat: 12, fiber: 2 }] };
+      return { note: '', items: [item({ name: 'Pizza', calories: 250, amount: 120 })] };
     },
   });
   const post = (body: unknown) => app.request('/api/ai/estimate', {
@@ -118,11 +156,11 @@ test('replaced foods are never candidates or matches, and their eating history c
   const est = await estimate('milk', 'haiku', all, diary, async (_m, _s, p) => {
     prompt = p;
     return { note: '', items: [
-      { name: 'milk', foodId: 'oldmilk', amount: 240, unit: 'g', calories: 85, protein: 13, carbs: 6, fat: 0, fiber: 0 },
-      { name: 'milk', foodId: 'newmilk', amount: 240, unit: 'g', calories: 85, protein: 13, carbs: 6, fat: 0, fiber: 0 },
+      item({ name: 'milk', foodId: 'oldmilk', action: 'use', servingAmount: 240, amount: 240 }),
+      item({ name: 'milk', foodId: 'newmilk', action: 'use', servingAmount: 240, amount: 240 }),
     ] };
   });
   assert.doesNotMatch(prompt, /oldmilk/);
-  assert.match(prompt, /id newmilk: Fairlife milk, in g; eaten 2 times, last 2026-11-02/);
+  assert.match(prompt, /id newmilk: Fairlife milk; per 240 g: 90 kcal.*eaten 2 times, last 2026-11-02/);
   assert.deepEqual(est.items.map((i) => i.foodId), [null, 'newmilk']);
 });

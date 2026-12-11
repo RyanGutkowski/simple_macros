@@ -1,16 +1,21 @@
 // Bottom sheets and fields in the old app's style: a drag handle, an optional big title, filled
 // inputs whose label floats up once there's a value, and uppercase action buttons.
 
-import { useEffect, useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } from 'react';
 
 export function Sheet(props: { title?: string; onClose: () => void; children: ReactNode; tall?: boolean; flush?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
+    // Only the sheet on top closes (one sheet can open another, e.g. in the AI review).
+    const onKey = (e: KeyboardEvent) => {
+      const sheets = document.querySelectorAll('.sheet-backdrop');
+      if (e.key === 'Escape' && sheets[sheets.length - 1] === ref.current) props.onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [props.onClose]);
   return (
-    <div className="sheet-backdrop" onClick={props.onClose}>
+    <div className="sheet-backdrop" ref={ref} onClick={props.onClose}>
       <div className={`sheet${props.tall ? ' tall' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={props.title}>
         <button className="handle" onClick={props.onClose} aria-label="Close"><span /></button>
         <div className={`sheet-body${props.flush ? ' flush' : ''}`}>

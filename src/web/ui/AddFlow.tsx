@@ -2,12 +2,11 @@
 // food asks how much. The list's + opens the add sheet with BARCODE / MANUAL / AI tabs; a food made
 // there goes straight to "how much".
 
-import { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import type { AiModel, Food } from '../../core/types.ts';
-import { estimateMeal, shrinkPhoto, type EstimateItem, type ItemMacros, type MealPhoto } from '../api.ts';
-import { store } from '../store.ts';
-import { longDate, num, useSettings } from '../util.ts';
+import { estimateMeal, shrinkPhoto, type EstimateItem, type MealPhoto } from '../api.ts';
+import { longDate, useSettings } from '../util.ts';
+import { AiReview } from './AiReview.tsx';
 import { FoodFields } from './FoodForm.tsx';
 import { FoodList, SearchBar, useFoodSearch } from './FoodPicker.tsx';
 import { Icon } from './icons.tsx';
@@ -86,43 +85,12 @@ const MODELS: { id: AiModel; label: string }[] = [
   { id: 'opus', label: 'Opus' },
 ];
 
-const MACROS = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
-
-/** The saved food with Claude's estimate in place of its numbers (per its own base amount). */
-function withClaudeNumbers(food: Food, item: EstimateItem): Food {
-  const k = item.amount > 0 ? food.baseAmount / item.amount : 0;
-  const out = { ...food };
-  for (const m of MACROS) out[m] = Math.round(item[m] * k * 10) / 10;
-  return out;
-}
-
-/** A matched food: what's saved next to what Claude estimates, for the same amount. */
-function Compare(props: { item: EstimateItem; saved: ItemMacros; using: boolean; onUse: (v: boolean) => void }) {
-  const { item, saved } = props;
-  const line = (m: ItemMacros) => `${Math.round(m.calories)} kcal · P ${num(m.protein, 1)} · C ${num(m.carbs, 1)} · F ${num(m.fat, 1)}`;
-  const same = MACROS.every((m) => Math.abs(item[m] - saved[m]) < 0.5);
-  return (
-    <div className="compare">
-      <p className="muted small">For {num(item.amount)} {item.unit}:</p>
-      <p className={props.using ? 'muted' : ''}><b>Saved</b> {line(saved)}</p>
-      <p className={props.using ? '' : 'muted'}><b>Claude</b> {line(item)}</p>
-      {!same && (
-        <button className="outline wide" onClick={() => props.onUse(!props.using)}>
-          {props.using ? 'Keep my saved numbers' : "Use Claude's numbers"}
-        </button>
-      )}
-    </div>
-  );
-}
-
 /**
  * Describe a meal for Claude, or show it: take a photo or pick one, with optional words for what the
  * photo can't show (the photo is shrunk on the phone before it goes up). The model starts at the one in Settings and can be changed for this
- * one estimate (a bigger model for a tricky meal) without changing the setting. Then, as in the old
- * app, each item Claude found opens in the food form to review and edit before saving (new ones as
- * foods with source AI; one Claude matched to a saved food edits that food, showing the saved numbers
- * beside Claude's own estimate with a button to take Claude's), and Save asks how much
- * to add, starting at Claude's amount. With several items they come one after another.
+ * one estimate (a bigger model for a tricky meal) without changing the setting. Then every item
+ * Claude found shows on one review screen (AiReview.tsx): which saved food it uses, updates or
+ * what new food it saves, and how much goes in today's diary.
  */
 function AiPanel(props: { date: string; onAdded: () => void }) {
   const settings = useSettings();
@@ -132,18 +100,13 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ items: EstimateItem[]; note: string; model: string } | null>(null);
-  const [index, setIndex] = useState(0);
-  const [useClaude, setUseClaude] = useState(false);
-  const [howMuch, setHowMuch] = useState<string | null>(null);
-  const added = useRef(false);
-
   const run = async () => {
     setBusy(true);
     setError(null);
     try {
       const r = await estimateMeal(text, model, photo?.photo);
       if (!r.items.length) setError("Claude didn't find any food in that. Try describing it differently.");
-      else { setResult(r); setIndex(0); setUseClaude(false); }
+      else setResult(r);
     } catch (e) {
       const msg = (e as Error).message;
       setError(msg === 'Failed to fetch' ? "Can't reach the server. AI entries need a connection." : msg);
@@ -152,47 +115,7 @@ function AiPanel(props: { date: string; onAdded: () => void }) {
     }
   };
 
-  if (result) {
-    const item = result.items[index];
-    const saved = item.foodId ? store.get('foods', item.foodId) : undefined;
-    const many = result.items.length > 1;
-    const next = () => {
-      if (index + 1 < result.items.length) { setIndex(index + 1); setUseClaude(false); }
-      else props.onAdded();
-    };
-    return (
-      <div className="pad">
-        <div className="ai-head">
-          <b className="ai-prompt">Review and edit before saving{many ? ` (${index + 1} of ${result.items.length})` : ''}:</b>
-          <span className="tag">{result.model.toUpperCase()}</span>
-        </div>
-        {index === 0 && result.note && <p className="muted small">{result.note}</p>}
-        {saved && item.saved && <Compare item={item} saved={item.saved} using={useClaude} onUse={setUseClaude} />}
-        <FoodFields
-          key={`${index}-${useClaude}`}
-          foodId={saved ? item.foodId! : undefined}
-          note={saved ? 'Your saved food.' : undefined}
-          initial={saved ? (useClaude ? withClaudeNumbers(saved, item) : saved) : {
-            name: item.name, brand: null, barcode: null, baseAmount: item.amount, unit: item.unit,
-            calories: item.calories, protein: item.protein, carbs: item.carbs, fat: item.fat, fiber: item.fiber,
-            source: 'ai',
-          }}
-          onSaved={(id) => { added.current = false; setHowMuch(id); }}
-        />
-        {many && <button className="outline wide skip" onClick={next}>Skip this item</button>}
-        {howMuch && createPortal(
-          <ItemSheet
-            foodId={howMuch}
-            date={props.date}
-            amount={item.amount}
-            onAdded={() => { added.current = true; }}
-            onClose={() => { setHowMuch(null); if (added.current) next(); }}
-          />,
-          document.body,
-        )}
-      </div>
-    );
-  }
+  if (result) return <AiReview {...result} date={props.date} onAdded={props.onAdded} />;
 
   const pick = async (file: File | undefined) => {
     if (!file) return;

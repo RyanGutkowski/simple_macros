@@ -68,13 +68,25 @@ export interface ItemMacros {
   fiber: number;
 }
 
-/** Claude's numbers are for `amount` of `unit`; `saved` is a matched food's own numbers for the same amount. */
+/** What to do with an item's food (see src/server/ai.ts). */
+export type ItemKind = 'use' | 'update' | 'new';
+
+/**
+ * Claude's numbers are per serving (`serving` of `servingUnit`, what the food is saved with);
+ * `amount` is how much was eaten, in that unit. `saved` is a matched food's own numbers per serving.
+ */
 export interface EstimateItem extends ItemMacros {
   name: string;
+  brand?: string | null;
+  /** Saved foods Claude considered and rejected, with why. */
+  alternatives?: { foodId: string; why: string }[];
+  kind: ItemKind;
+  reason: string;
   foodId: string | null;
-  saved?: ItemMacros | null;
+  serving: number;
+  servingUnit: string;
+  saved: ItemMacros | null;
   amount: number;
-  unit: string;
 }
 
 /** A photo for Claude: base64 JPEG. */
