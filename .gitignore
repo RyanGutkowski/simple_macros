@@ -8,3 +8,4 @@ macro-backup-*.json
 # Local setup: Claude token and old CSV exports (personal data).
 claude-token.env
 *.csv
+.claude/settings.local.json
