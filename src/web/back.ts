@@ -1,26 +1,29 @@
 // The phone's back button (and the browser's back) closes the sheet on top, then goes from
 // another tab to the Diary, and only then leaves the app.
 //
-// Anything back can close registers here; the most recent one closes first. While anything
-// is registered, one extra history entry (the "trap") sits on top of the page's own, so back
-// lands on the page instead of leaving it. When the last thing closes some other way (Save,
-// swipe, Escape), the trap is taken off again so the next back isn't spent on nothing.
+// Anything back can close registers here; the most recent one closes first. Each one holds
+// its own history entry, pushed when it opens (right after the tap that opened it). Back pops
+// an entry and closes one thing; nothing is ever pushed in response to back. That matters:
+// Chrome skips history entries a page pushes without a tap in between, so re-pushing after a
+// back would make the next back leave the app. When something closes another way (Save,
+// swipe, Escape), its entry is taken off again so the next back isn't spent on nothing.
 
 import { useEffect, useRef } from 'react';
 
 const closers: { close: () => void }[] = [];
-let pendingBack = false;
+/** How many of our entries sit above the page's own; history.state.macrosDepth on each. */
+let depth = (history.state as { macrosDepth?: number } | null)?.macrosDepth ?? 0;
+let pending = false;
 let queued = false;
-
-const onTrap = () => (history.state as { macrosTrap?: boolean } | null)?.macrosTrap === true;
 
 function sync() {
   queued = false;
-  if (pendingBack) return; // settle once our own history.back() has landed
-  if (closers.length > 0 && !onTrap()) history.pushState({ macrosTrap: true }, '');
-  else if (closers.length === 0 && onTrap()) {
-    pendingBack = true;
-    history.back();
+  if (pending) return; // wait for our own history.go() to land; popstate syncs again
+  if (closers.length > depth) {
+    while (depth < closers.length) history.pushState({ macrosDepth: ++depth }, '');
+  } else if (closers.length < depth) {
+    pending = true;
+    history.go(closers.length - depth);
   }
 }
 
@@ -33,11 +36,14 @@ function queueSync() {
 }
 
 addEventListener('popstate', () => {
-  if (pendingBack) {
-    pendingBack = false;
+  const now = (history.state as { macrosDepth?: number } | null)?.macrosDepth ?? 0;
+  if (pending) {
+    pending = false;
+    depth = now;
   } else {
-    // The user went back off the trap: close the newest thing; if more remain, sync re-arms.
-    closers[closers.length - 1]?.close();
+    depth = now;
+    // The user went back: close as many things as entries were popped, newest first.
+    for (let i = closers.length - 1; i >= depth; i--) closers[i].close();
   }
   queueSync();
 });
